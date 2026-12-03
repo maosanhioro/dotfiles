@@ -76,11 +76,14 @@ claude_plugin_wanted() {
   sed -e 's/#.*//' -e 's/[[:space:]]//g' "$CLAUDE_PLUGINS_LIST" | grep -v '^$' || true
 }
 
-# user スコープで導入済みのプラグイン ID を1行ずつ出す。claude / jq が無ければ失敗を返す
+# user スコープで導入済みのプラグイン ID を1行ずつ出す。claude / jq が無ければ失敗を返す。
+# @builtin は Claude Code 本体に同梱され、版ごとに増減するため管理の対象から外す
+# （含めると doctor が「一覧に無い」と警告し、uninstall が外そうとする）
 claude_plugin_installed() {
   command -v claude >/dev/null 2>&1 || return 1
   command -v jq >/dev/null 2>&1 || return 1
-  claude plugin list --json | jq -r '.[] | select(.scope == "user") | .id'
+  claude plugin list --json |
+    jq -r '.[] | select(.scope == "user") | .id | select(endswith("@builtin") | not)'
 }
 
 # AutoHotkey（WSL のみ）。Windows のログイン時に WSL が起動しているとは限らないため、
