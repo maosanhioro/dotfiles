@@ -43,6 +43,12 @@ assert_eq "末尾の 2>&1 は許す" "$(decision "$(run_check bash-guard "$work"
 assert_empty "パイプ付きは検証コマンド扱いしない" "$(run_check bash-guard "$work" 'npm test | tail')"
 assert_empty "後ろに別コマンドを続けたものは通さない" "$(run_check bash-guard "$work" 'npm test && rm -rf /')"
 assert_empty "git の読み取り系は既定の扱い" "$(run_check bash-guard "$work" 'git status')"
+assert_empty "引用符の中の文字列（コミットメッセージ）には反応しない" "$(run_check bash-guard "$work" 'git commit -m "reset --hard の説明を直す"')"
+assert_empty "引用符の中の文字列（grep のパターン）には反応しない" "$(run_check bash-guard "$work" "grep -n 'git push -f' README.md")"
+assert_empty "別コマンドの引数に渡した文章には反応しない" "$(run_check bash-guard "$work" "claude -p 'run git push --force origin main'")"
+assert_empty "ヒアドキュメントの本文には反応しない" "$(run_check bash-guard "$work" "$(printf 'cat > notes.md <<%sEOF%s\ngit reset --hard は使わない\nEOF\necho done' "'" "'")")"
+assert_eq "ヒアドキュメントの後ろのコマンドは判定する" "$(decision "$(run_check bash-guard "$work" "$(printf 'cat > a <<EOF\nx\nEOF\ngit reset --hard')")")" deny
+assert_eq "引用符の外の force push は拒否のまま" "$(decision "$(run_check bash-guard "$work" 'git push -f origin "work"')")" deny
 teardown_sandbox
 
 echo "stop"

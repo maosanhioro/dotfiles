@@ -66,6 +66,10 @@ cmd_bash_guard() {
   [ -n "$command" ] || exit 0
   root="$(project_dir)"
 
+  # 判定は「データ」を除いたコマンドで行う（コミットメッセージや grep のパターン、別コマンドに渡す文章に
+  # 「reset --hard」などが含まれても止めないため）。その分、引用符で包めばすり抜けられる
+  command="$(without_data "$command")"
+
   if grep -qE '\bgit\b.*\bpush\b.*([[:space:]]-[a-zA-Z]*f\b|--force|[[:space:]]\+[^[:space:]]+)' <<<"$command"; then
     decide deny "force push は禁止しています（履歴を壊すため）。必要ならユーザーが手で実行します"
   fi
@@ -87,10 +91,27 @@ cmd_bash_guard() {
       decide ask "保護対象のブランチ（${branch}）を変更する操作は確認してから実行します"
     fi
   fi
-  if is_verify_command "$root" "$command"; then
+  if is_verify_command "$root" "$(field .tool_input.command)"; then
     decide allow "宣言された検証コマンド"
   fi
   exit 0
+}
+
+# コマンドから引用符の中身とヒアドキュメントの本文（どちらもデータ）を取り除く
+without_data() {
+  awk '
+    heredoc != "" { if ($0 == heredoc) heredoc = ""; next }
+    {
+      line = $0
+      if (match(line, /<<-?[[:space:]]*["\047]?[A-Za-z_]+/)) {
+        tag = substr(line, RSTART, RLENGTH)
+        sub(/^<<-?[[:space:]]*["\047]?/, "", tag)
+        heredoc = tag
+      }
+      gsub(/\047[^\047]*\047/, "", line)
+      gsub(/"[^"]*"/, "", line)
+      print line
+    }' <<<"$1"
 }
 
 state_dir_for() {
