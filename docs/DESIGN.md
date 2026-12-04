@@ -56,6 +56,15 @@
 - ブランチによる確認（main での commit 等）は権限ルールの書式では表現できない（コマンドの文字列にしか当たらない）ため、
   PreToolUse hook（`bash-guard`）で現在のブランチを見て ask を返す。deny は permissions.json と hook の両方に置く
 
+### auto モードでの「確認」（要件 §4.8 からの差異。ユーザー判断で B 案）
+
+- 実機で確認: auto モードでは hook の ask も permissions の ask も人に届かず、auto モードの判定器が決める。
+  main での commit も push も確認なしで実行された。deny は効く
+- 決めたこと: 今の設定のまま、「確認」は auto モードの判定器と AGENTS.md の指示（実行前にユーザーに一言確認する）に任せる。
+  人の確認が確実に入るのは default モードのときだけ、と README に書いた
+- 採らなかった案: push を deny にしてユーザーが `! git push` で実行する（push のたびに一手増える）、
+  default モードに戻す（承認待ちが増え D16 と逆行する）
+
 ### サブエージェント
 
 - Reviewer に Bash を持たせると書き換えられるため、サブエージェントの定義に PreToolUse hook（`reviewer-bash`）を付け、

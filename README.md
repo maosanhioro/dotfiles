@@ -143,6 +143,11 @@ A（母艦）が API を変える
 | 拒否 | force push、`reset --hard`、`filter-branch` / `filter-repo` | `permissions.json` の deny と `bash-guard` の deny |
 | 指示 | 本番環境・課金・認証情報に関わる操作 | コマンドの形がプロジェクトごとに違うため `agents/AGENTS.md` で扱い、具体的な deny は各プロジェクトのローカル設定に書く |
 
+**auto モードでの「確認」**: auto モードでは、hook が返す ask も `permissions.json` の ask ルールも人には届かず、
+auto モードの判定器が通すかどうかを決める（2026-12 に実機で確認。push も確認なしで実行された）。
+人の確認が確実に入るのは default モードのときだけ。auto モードでは「確認」は判定器と、`agents/AGENTS.md` の
+「実行前にユーザーに一言確認する」という指示に任せる（拒否＝deny は auto モードでも効く）。
+
 権限ルールと hook はコマンドの文字列で判定するため、書き方を変えればすり抜けられる（セキュリティ境界ではない）。
 事故を防ぐ網として使い、最後の砦は承認と git の履歴である。install は手で足した権限ルールを消さない。
 

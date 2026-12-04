@@ -70,7 +70,8 @@
 - コミットメッセージは日本語、一コミット一目的。形式は `[type] 概要（50字前後）`。
   種別: `[feat]` `[fix]` `[docs]` `[refactor]` `[test]` `[chore]` `[perf]` `[security]`
 - 作業ブランチでの add・commit は確認なしでよい。自分からコミットするのは完了の定義を満たしたときに限る
-- push、main 等の保護ブランチでの commit・merge・rebase、ブランチ削除は確認を取る（hook が確認に回す）
+- push、main 等の保護ブランチでの commit・merge・rebase、ブランチ削除は、実行前にユーザーに一言確認する
+  （auto モードでは hook の確認が人に届かないため、指示として守る）
 - force push・`reset --hard`・履歴の書き換えはしない（拒否される）。本番環境・課金・認証情報に関わる操作もしない
 
 ## プロジェクト間の連絡（dev board）
