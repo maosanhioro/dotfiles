@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # dev-pick: いま見えているペインの内容から行を選び、shell ペインへ流し込む。
 #
-# エージェントの CLI（Claude Code / Codex / Copilot）は代替画面で動くため
+# Claude Code は代替画面で動くため
 # tmux 側にスクロールバックが積まれず、コピーモードで拾えるのは可視領域だけ。
 # どのみち可視領域しか取れないなら、行の選択そのものを fzf に任せた方が速い。
 #
@@ -112,15 +112,14 @@ if [ "$key" = "ctrl-y" ]; then
   exit 0
 fi
 
-session="$(tmux display-message -p -t "$pane" '#{session_name}')"
-# shell ペインは dev build_session が @dev_agent を設定しない唯一のペイン。
-# CLI が落ちてシェルに戻ったエージェントペインを掴まないよう、その条件も併せて見る。
-# このシェル名リストは bin/dev の is_shell_command・tmux/dotbar-right.sh の
-# 稼働判定と同じもの。変えるときは3箇所とも
+# 流し込み先は、呼び出したペインと同じ列（プロジェクト）の shell ペイン。dev の束でなければ
+# 同じウィンドウで @dev_role が付いていないシェルのペインを探す
+project="$(tmux display-message -p -t "$pane" '#{@dev_project}')"
 shell_pane="$(
-  tmux list-panes -s -t "=$session" \
-    -F "#{pane_id}${TAB}#{@dev_agent}${TAB}#{pane_current_command}" |
-    awk -F'\t' '$2 == "" && ($3 == "zsh" || $3 == "bash" || $3 == "sh" || $3 == "dash" || $3 == "fish") { print $1; exit }'
+  tmux list-panes -t "$pane" -F "#{pane_id}${TAB}#{@dev_role}${TAB}#{@dev_project}${TAB}#{pane_current_command}" |
+    awk -F'\t' -v p="$project" '
+      p != "" && $2 == "shell" && $3 == p { print $1; exit }
+      p == "" && $2 == "" && $4 ~ /^(zsh|bash|sh|dash|fish)$/ { print $1; exit }'
 )"
 if [ -z "$shell_pane" ]; then
   tmux display-message "dev-pick: shell ペインが無いためコピーのみ行いました"

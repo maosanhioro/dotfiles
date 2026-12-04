@@ -1,49 +1,46 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-REPO_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
+. "$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)/scripts/lib.sh"
+
 TAB=$'\t'
-
-# pane2（プレイヤー）に立てる CLI。仕事用マシンでは ~/.zshrc.local に
-# `export DEV_PLAYER=copilot` と書いて上書きする（個人用は既定の codex のまま）
-# DEV_IMPLEMENTER は旧名。後方互換のためフォールバックとして残す。
-DEV_PLAYER="${DEV_PLAYER:-${DEV_IMPLEMENTER:-codex}}"
-
-# dev wait の1周あたりの最大待機秒数。wait-for のイベントを取りこぼしても、
-# 相手ペインが消えても、この間隔で必ず状態を読み直して復帰できる
-# （短くすると復帰は速く tmux 呼び出しは増える。動作確認用に環境変数で上書きできる）
-DEV_WAIT_TICK_MAX="${DEV_WAIT_TICK_MAX:-60}"
+# 1 タブに並べる列（= プロジェクト）の上限。これを超えると 1 列が狭すぎて読めない
+MAX_COLUMNS=4
+# 列の上（Claude Code）の高さ。下は shell
+CLAUDE_HEIGHT_PERCENT=70
 
 usage() {
   cat <<'USAGE'
 使い方: dev [subcommand] [options]
 
-セッション:
-  dev / dev up [path]     プロジェクト（gitルート優先）のセッションを作成 or アタッチ
-  dev ls                  dev セッション一覧
-  dev kill [name|--all]   セッションを削除（引数なしでカレントプロジェクト）
+1 タブ（tmux セッション）= 作業の束。1 列 = 1 プロジェクト（上 Claude Code／下 shell）。
 
-AI エージェント連携:
-  dev send <agent> <msg>  claude / player ペインへメッセージ送信
-                          player はプレイヤー（実体は codex か copilot。DEV_PLAYER で切替）
-                          msg が - なら標準入力（複数行はこちら）
-  dev peek <agent> [-n N] ペインの直近出力を表示（既定 120 行）
-  dev status <agent>      エージェントの状態を一語で表示
-                          (running / done / blocked: 理由 / shell)
-  dev wait <agent> [--timeout N]
-                          完了/停止の報告まで待つ（既定 600 秒、0 で無制限）
-                          終了コード 0:done 2:blocked 3:timeout 4:shell
-  dev report done         プレイヤーが完了を報告（プレイヤーペイン内で実行）
-  dev report blocked '理由' プレイヤーが続行不能を報告（同上）
-  dev hook <working|idle|waiting> [--notify]
-                          各 CLI の hooks から呼ぶ。ステータスバーの表示を更新
+作業の束:
+  dev                     プロジェクトを fzf で複数選択して開く（今いるリポジトリは選択済み）
+  dev <名前|パス> ...     指定したプロジェクトを列に並べて開く（最大 4 列）
+  dev add <名前|パス>     今いる束に列を足す
+  dev close [名前]        列（Claude Code と shell）をまとめて閉じる（既定: 今いる列。prefix + C でも可）
+  dev ls                  束の一覧
+  dev kill [束|--all]     束を終了（引数なしで今いる束）
+  名前は ~/Projects（無ければ $HOME）直下の git リポジトリ。~/.zshrc.local の DEV_ROOTS（: 区切り）で変更できる
+
+プロジェクト間の連絡:
+  dev board ...           掲示板（dev board help）
+
+計測と見直し:
+  dev stats [日数]        承認待ちの回数（プロジェクト別）と上限到達の記録（既定 30 日）
+  dev memories            このマシンの Claude Code の Auto memory の場所を一覧
 
 プロジェクト設定:
-  dev init [options]      AI 設定ファイル（AGENTS.md 等）を配置
-  dev clean [options]     AI 設定ファイルを削除
+  dev init [options]      プロジェクトの AGENTS.md（固有ルール・検証コマンドの宣言）を配置
+  dev clean [options]     dev init が置いたファイルを削除
 
 dotfiles 管理:
   dev install / uninstall / doctor
+
+Claude Code の hooks から呼ぶもの（手で使うことはない）:
+  dev hook <working|idle|waiting|ratelimit> [--notify]
+  dev check <bash-guard|bash-done|stop|edited|reviewer-bash>
 USAGE
 }
 
@@ -56,154 +53,267 @@ require_tmux() {
   command -v tmux >/dev/null 2>&1 || die "tmux がインストールされていません"
 }
 
+inside_tmux() {
+  [ -n "${TMUX:-}" ]
+}
+
 # gitルートを返す。git外ならそのディレクトリ自身
 project_root() {
-  local dir="${1:-$PWD}"
+  local dir="$1"
   [ -d "$dir" ] || die "ディレクトリがありません: $dir"
   dir="$(cd "$dir" && pwd)"
   git -C "$dir" rev-parse --show-toplevel 2>/dev/null || echo "$dir"
 }
 
-# ディレクトリ名 → tmuxセッション名（. や : はターゲット指定で特別扱いされるため除去）
-sanitize_name() {
-  local name
-  name="$(basename "$1" | tr -c 'A-Za-z0-9_-' '-' | sed -e 's/--*/-/g' -e 's/^-//' -e 's/-$//')"
-  [ -n "$name" ] || name="proj"
-  echo "$name"
+# 引数（名前かパス）をプロジェクトの絶対パスにする。
+# / を含むか . で始まるものはパス。それ以外は探す場所の直下から名前で探し、
+# 見つからず同名のディレクトリが今いる場所にあればパスとして扱う
+resolve_project() {
+  local arg="$1" dir matches=()
+  case "$arg" in
+    */* | .* | "~"*) project_root "${arg/#\~/$HOME}"; return 0 ;;
+  esac
+  while IFS= read -r dir; do
+    [ "$(basename "$dir")" = "$arg" ] && matches+=("$dir")
+  done < <(list_projects)
+  case "${#matches[@]}" in
+    1) echo "${matches[0]}" ;;
+    0)
+      [ -d "$arg" ] && { project_root "$arg"; return 0; }
+      die "プロジェクト ${arg} が見つかりません（探した場所: $(dev_roots | paste -sd' ')）"
+      ;;
+    *) die "名前 ${arg} が複数に当たります。パスで指定してください: ${matches[*]}" ;;
+  esac
 }
 
-# root に対応する既存 dev セッション名を返す（同定は @dev_path、名前は表示用でしかない）
-find_session_for_root() {
-  local root="$1" name path
-  while IFS="$TAB" read -r name path; do
-    if [ "$path" = "$root" ]; then
-      echo "$name"
-      return 0
-    fi
-  done < <(tmux list-sessions -F "#{session_name}${TAB}#{@dev_path}" 2>/dev/null)
-  return 1
+# 開いている列（Claude Code のペイン）を "セッション<TAB>ペイン<TAB>名前<TAB>パス" で列挙する
+list_columns() {
+  # tmux サーバーがまだ無いときは失敗するが、それは「開いている列は無い」という意味
+  { tmux list-panes -a -F "#{session_name}${TAB}#{pane_id}${TAB}#{@dev_project}${TAB}#{@dev_path}${TAB}#{@dev_role}" 2>/dev/null || true; } |
+    awk -F'\t' -v OFS='\t' '$5 == "claude" { print $1, $2, $3, $4 }'
 }
 
-# 未使用のセッション名を返す（同名ディレクトリの別プロジェクトは -2 -3... で回避）
-pick_new_name() {
-  local base candidate suffix
-  base="$(sanitize_name "$1")"
+# そのプロジェクトの列の Claude Code ペイン（開いていなければ空）
+find_column_pane() {
+  list_columns | awk -F'\t' -v p="$1" '$4 == p { print $2; exit }'
+}
+
+# 同じ名前の別プロジェクトが開いていれば止める（名前は Claude Code のセッション名＝連絡の宛先になるため）
+assert_name_free() {
+  local root="$1" name other
+  name="$(project_name "$root")"
+  other="$(list_columns | awk -F'\t' -v n="$name" -v p="$root" '$3 == n && $4 != p { print $4; exit }')"
+  [ -z "$other" ] || die "名前 ${name} は別のプロジェクト（${other}）が使っています。同じ名前のものは同時に開けません"
+}
+
+# 束（セッション）の名前。並べたプロジェクト名を + でつなぐ（タブのタイトルになる）
+pick_bundle_name() {
+  local base="$1" candidate suffix
+  base="${base:0:40}"
   for suffix in "" -2 -3 -4 -5 -6 -7 -8 -9; do
     candidate="${base}${suffix}"
-    tmux has-session -t "=$candidate" 2>/dev/null || {
-      echo "$candidate"
-      return 0
-    }
+    tmux has-session -t "=$candidate" 2>/dev/null || { echo "$candidate"; return 0; }
   done
-  die "セッション名 ${base} の空きがありません（${base}-9 まで使用中）"
+  die "束の名前 ${base} の空きがありません（${base}-9 まで使用中）"
 }
 
-# ペインにエージェントを設定する。CLI 不在ならシェルのまま残す。
-# 同定の正は @dev_agent。境界線の表示名は @dev_title（CLI がエスケープシーケンスで
-# pane_title を上書きしても影響を受けない。空なら pane_title にフォールバック）
-setup_pane() {
-  # cmd はフラグ付きの起動コマンド文字列を許容する。存在チェックは先頭語（実行ファイル名）のみで行う。
-  local pane="$1" agent="$2" cmd="$3" title="${4:-}"
-  tmux set-option -p -t "$pane" @dev_agent "$agent"
-  tmux set-option -p -t "$pane" @dev_title "$title"
-  tmux select-pane -t "$pane" -T "${title:-$agent}"
-  if [ -z "$cmd" ]; then
-    return
-  fi
-  if command -v "${cmd%% *}" >/dev/null 2>&1; then
-    tmux send-keys -t "$pane" -l -- "$cmd"
-    tmux send-keys -t "$pane" Enter
+# 今いるペインの属性（クライアントが無い場面でも引けるよう、ペインを明示して聞く）
+here() {
+  tmux display-message -p ${TMUX_PANE:+-t "$TMUX_PANE"} "$1"
+}
+
+current_bundle() {
+  inside_tmux || return 1
+  [ "$(here '#{@dev_bundle}')" = "1" ] || return 1
+  here '#{session_name}'
+}
+
+# 関係先のリポジトリを Claude Code に読み取りだけ許す起動オプション
+# （--add-dir で読めるようにし、--settings の deny で書き込みを止める）
+related_dir_args() {
+  local name="$1" related path deny=""
+  while IFS= read -r related; do
+    path="$(project_path_by_name "$related")"
+    [ -n "$path" ] || continue
+    printf ' --add-dir %q' "$path"
+    deny="${deny:+$deny,}\"Edit(/${path}/**)\",\"Write(/${path}/**)\""
+  done < <("$REPO_DIR/scripts/board.sh" related-of "$name")
+  [ -z "$deny" ] || printf ' --settings %q' "{\"permissions\":{\"deny\":[${deny}]}}"
+}
+
+# 上のペイン（作られたばかりの 1 ペイン）を 1 列に仕立てる: 下に shell を割り、上で Claude Code を起動する
+setup_column() {
+  local top="$1" root="$2" name bottom
+  name="$(project_name "$root")"
+  bottom="$(tmux split-window -v -l "$((100 - CLAUDE_HEIGHT_PERCENT))%" -t "$top" -c "$root" -P -F '#{pane_id}')"
+  local pane
+  for pane in "$top" "$bottom"; do
+    tmux set-option -p -t "$pane" @dev_project "$name"
+    tmux set-option -p -t "$pane" @dev_path "$root"
+  done
+  tmux set-option -p -t "$top" @dev_role claude
+  tmux set-option -p -t "$top" @dev_agent claude # dev hook が自分のペインか判定する目印
+  tmux set-option -p -t "$top" @dev_attention idle
+  tmux set-option -p -t "$bottom" @dev_role shell
+  if command -v claude >/dev/null 2>&1; then
+    tmux send-keys -t "$top" -l -- "claude --name $(printf '%q' "$name")$(related_dir_args "$name")"
+    tmux send-keys -t "$top" Enter
   else
-    tmux set-option -p -t "$pane" @dev_title "${title:-$agent} (not installed)"
+    tmux set-option -p -t "$top" @dev_attention missing
   fi
+  tmux select-pane -t "$top"
 }
 
-# pane2 に立てるプレイヤーの表示名
-player_title() {
-  case "$1" in
-    codex) echo "Codex CLI" ;;
-    copilot) echo "GitHub Copilot CLI" ;;
-    *) echo "$1" ;;
-  esac
+# 列を等幅にし、各列の上下を 7:3 に戻す
+rebalance() {
+  local session="$1" width count column_width pane
+  mapfile -t tops < <(tmux list-panes -t "=${session}:" -F "#{pane_left}${TAB}#{pane_id}${TAB}#{@dev_role}" |
+    awk -F'\t' '$3 == "claude"' | sort -n | cut -f2)
+  count="${#tops[@]}"
+  [ "$count" -gt 0 ] || return 0
+  width="$(tmux display-message -p -t "=${session}:" '#{window_width}')"
+  column_width=$(((width - (count - 1)) / count))
+  for pane in "${tops[@]}"; do
+    tmux resize-pane -t "$pane" -x "$column_width" -y "${CLAUDE_HEIGHT_PERCENT}%"
+  done
 }
 
-# pane2 に立てるプレイヤーの起動コマンド。プレイヤーはMANAGER（Claude）の指示範囲内
-# でのみ動く前提のため、確認プロンプトを極力減らす（サンドボックス自体は維持する）
-player_cmd() {
-  case "$1" in
-    codex) echo "codex --ask-for-approval never" ;;
-    copilot) echo "copilot --allow-all" ;;
-    *) echo "$1" ;;
-  esac
-}
-
-# 2ペイン2列構築: 左 claude（全高）/ 右 プレイヤー(DEV_PLAYER・上)+shell（下）
-# claude は作業中ずっと見続けるペインなので全高、プレイヤーと shell は
-# dev peek/status 越し・実行したら用済みの随時チェックなペインなので右列に同居させる
-# 完了通知は監視ペインではなくプレイヤー自身が dev report を実行して行う
-# （ペイン出力の grep 監視は、指示文のエコーやスクロールバックの残骸を誤検知する）
-build_session() {
-  local root="$1" name="$2" p1 p2 p4 cols lines
+create_bundle() {
+  local roots=("$@") names="" root session first cols lines pane
+  for root in "${roots[@]}"; do
+    names="${names:+$names+}$(project_name "$root")"
+  done
+  session="$(pick_bundle_name "$names")"
   cols="$(tput cols 2>/dev/null || echo 200)"
   lines="$(tput lines 2>/dev/null || echo 50)"
-  tmux new-session -d -s "$name" -n main -c "$root" -x "$cols" -y "$lines"
+  tmux new-session -d -s "$session" -n main -c "${roots[0]}" -x "$cols" -y "$lines"
   # set-option の -t は target-pane 解釈のため「=名前:」形式でないと解決できない
-  tmux set-option -t "=${name}:" @dev_path "$root"
-  p1="$(tmux display-message -p -t "=$name:main" '#{pane_id}')"
-  p2="$(tmux split-window -h -l '50%' -t "$p1" -c "$root" -P -F '#{pane_id}')"
-  p4="$(tmux split-window -v -l '50%' -t "$p2" -c "$root" -P -F '#{pane_id}')"
-  setup_pane "$p1" claude claude "" # Claude Code はタスク名を動的にタイトル表示するため固定しない
-  setup_pane "$p2" "$DEV_PLAYER" "$(player_cmd "$DEV_PLAYER")" "$(player_title "$DEV_PLAYER")"
-  # shell は agent ではないため @dev_agent は設定しない（dotbar の稼働ドット・
-  # dev send/peek/status の対象一覧から意図的に除外される）
-  setup_pane "$p4" "" "" "shell"
-  tmux select-pane -t "$p1"
+  tmux set-option -t "=${session}:" @dev_bundle 1
+  first="$(tmux display-message -p -t "=${session}:main" '#{pane_id}')"
+  setup_column "$first" "${roots[0]}"
+  for root in "${roots[@]:1}"; do
+    pane="$(tmux split-window -h -f -t "=${session}:main" -c "$root" -P -F '#{pane_id}')"
+    setup_column "$pane" "$root"
+  done
+  rebalance "$session"
+  tmux select-pane -t "$first"
+  echo "$session"
 }
 
-# send/peek の対象セッション: tmux内の dev セッションにいればそこ、いなければ cwd から解決
-target_session() {
-  if [ -n "${TMUX:-}" ] && [ -n "$(tmux display-message -p '#{@dev_path}')" ]; then
-    tmux display-message -p '#{session_name}'
+go_to() {
+  local target="$1"
+  # テストでは端末に attach できないため、束を作るところまでで止める
+  [ -z "${DEV_NO_ATTACH:-}" ] || return 0
+  if inside_tmux; then
+    tmux switch-client -t "$target"
+    tmux select-pane -t "$target"
+  else
+    tmux select-pane -t "$target"
+    exec tmux attach-session -t "$target"
+  fi
+}
+
+# fzf で開くプロジェクトを選ぶ。今いるリポジトリを先頭に置いて選択済みにする
+pick_projects() {
+  command -v fzf >/dev/null 2>&1 || die "fzf が無いため選べません。dev <名前> で指定してください"
+  local here="" bind=()
+  here="$(git rev-parse --show-toplevel 2>/dev/null || true)"
+  [ -n "$here" ] && bind=(--bind 'start:toggle')
+  { [ -n "$here" ] && echo "$here"; list_projects | grep -vxF -- "${here:-/nonexistent}"; } |
+    fzf --multi "${bind[@]}" --prompt 'dev> ' \
+      --header "Tab: 選択 / Enter: 開く（最大 ${MAX_COLUMNS} 列）" \
+      --delimiter / --with-nth -2.. || true
+}
+
+cmd_open() {
+  require_tmux
+  local args=("$@") roots=() root seen=" " opened=() new=() pane session
+  if [ "${#args[@]}" -eq 0 ]; then
+    mapfile -t args < <(pick_projects)
+    [ "${#args[@]}" -gt 0 ] || exit 0
+  fi
+  for root in "${args[@]}"; do
+    root="$(resolve_project "$root")"
+    case "$seen" in *" $root "*) continue ;; esac
+    seen="$seen$root "
+    roots+=("$root")
+  done
+  [ "${#roots[@]}" -le "$MAX_COLUMNS" ] ||
+    die "1 つのタブに並べられるのは ${MAX_COLUMNS} 列までです（${#roots[@]} 件指定）。残りは新しいタブで dev を実行してください"
+
+  for root in "${roots[@]}"; do
+    if pane="$(find_column_pane "$root")" && [ -n "$pane" ]; then
+      opened+=("$root")
+    else
+      assert_name_free "$root"
+      new+=("$root")
+    fi
+  done
+
+  if [ "${#new[@]}" -eq 0 ]; then
+    go_to "$(find_column_pane "${roots[0]}")"
     return 0
   fi
-  find_session_for_root "$(project_root)" ||
-    die "dev セッションが見つかりません。先に dev でセッションを作成してください"
+  [ "${#opened[@]}" -eq 0 ] ||
+    echo "dev: 既に開いているため新しい束に含めません: $(for r in "${opened[@]}"; do project_name "$r"; done | paste -sd' ')" >&2
+  session="$(create_bundle "${new[@]}")"
+  [ "${#new[@]}" -lt 2 ] || hint_relations "$session" "${new[@]}"
+  go_to "$(tmux display-message -p -t "=${session}:" '#{pane_id}')"
 }
 
-find_agent_pane() {
-  local session="$1" agent="$2"
-  if [ "$agent" = "player" ] || [ "$agent" = "impl" ]; then
-    # player/impl は実体名（codex/copilot）を問わずプレイヤーペインを指す別名
-    tmux list-panes -s -t "=$session" -F "#{pane_id}${TAB}#{@dev_agent}" |
-      awk -F'\t' '$2 == "codex" || $2 == "copilot" { print $1; exit }'
-    return
-  fi
-  tmux list-panes -s -t "=$session" -F "#{pane_id}${TAB}#{@dev_agent}" |
-    awk -F'\t' -v a="$agent" '$2 == a { print $1; exit }'
+# 一緒に開いたプロジェクトどうしで関係が未宣言なら、宣言の仕方を案内する（自動では宣言しない）
+hint_relations() {
+  local session="$1" missing
+  shift
+  missing="$("$REPO_DIR/scripts/board.sh" missing-relations "$@")"
+  [ -n "$missing" ] || return 0
+  tmux display-message -d 8000 -t "=${session}:" "関係が未宣言: ${missing}（宣言は各列の shell で dev board relate <相手>）"
 }
 
-cmd_up() {
+cmd_add() {
   require_tmux
-  local root name
-  root="$(project_root "${1:-}")"
-  if ! name="$(find_session_for_root "$root")"; then
-    name="$(pick_new_name "$root")"
-    build_session "$root" "$name"
+  [ $# -eq 1 ] || die "使い方: dev add <名前|パス>"
+  local session root pane count
+  session="$(current_bundle)" || die "dev の束の中で実行してください（新しく開くなら dev <名前>）"
+  root="$(resolve_project "$1")"
+  if pane="$(find_column_pane "$root")" && [ -n "$pane" ]; then
+    echo "既に開いています: $(project_name "$root")"
+    go_to "$pane"
+    return 0
   fi
-  if [ -n "${TMUX:-}" ]; then
-    tmux switch-client -t "=$name"
-  else
-    exec tmux attach-session -t "=$name"
-  fi
+  assert_name_free "$root"
+  count="$(tmux list-panes -t "=${session}:" -F '#{@dev_role}' | grep -cx claude || true)"
+  [ "$count" -lt "$MAX_COLUMNS" ] ||
+    die "この束は既に ${MAX_COLUMNS} 列です。新しいタブで dev $(project_name "$root") を実行してください"
+  pane="$(tmux split-window -h -f -t "=${session}:" -c "$root" -P -F '#{pane_id}')"
+  setup_column "$pane" "$root"
+  rebalance "$session"
+}
+
+cmd_close() {
+  require_tmux
+  local session name panes pane
+  session="$(current_bundle)" || die "dev の束の中で実行してください"
+  name="${1:-$(here '#{@dev_project}')}"
+  [ -n "$name" ] || die "閉じる列が分かりません。dev close <名前> で指定してください"
+  mapfile -t panes < <(tmux list-panes -t "=${session}:" -F "#{pane_id}${TAB}#{@dev_project}" | awk -F'\t' -v n="$name" '$2 == n { print $1 }')
+  [ "${#panes[@]}" -gt 0 ] || die "この束に ${name} の列はありません"
+  for pane in "${panes[@]}"; do
+    tmux kill-pane -t "$pane"
+  done
+  # 最後の列を閉じたら束ごと消えている
+  tmux has-session -t "=$session" 2>/dev/null && rebalance "$session"
+  return 0
 }
 
 cmd_ls() {
   require_tmux
   local out
-  out="$(tmux list-sessions -F "#{session_name}${TAB}#{@dev_path}${TAB}#{?session_attached,attached,detached}" 2>/dev/null |
-    awk -F'\t' '$2 != "" { printf "%-24s %-10s %s\n", $1, $3, $2 }')"
+  out="$({ tmux list-panes -a -F "#{session_name}${TAB}#{?session_attached,attached,detached}${TAB}#{@dev_role}${TAB}#{@dev_project}" 2>/dev/null || true; } |
+    awk -F'\t' '$3 == "claude" { cols[$1] = cols[$1] (cols[$1] ? " " : "") $4; state[$1] = $2 }
+      END { for (s in cols) printf "%-32s %-9s %s\n", s, state[s], cols[s] }' | sort)"
   if [ -z "$out" ]; then
-    echo "dev セッションはありません"
+    echo "dev の束はありません"
   else
     echo "$out"
   fi
@@ -211,246 +321,22 @@ cmd_ls() {
 
 cmd_kill() {
   require_tmux
-  local name="${1:-}"
+  local name="${1:-}" session killed=0
   if [ "$name" = "--all" ]; then
-    local killed=0 s path
-    while IFS="$TAB" read -r s path; do
-      [ -n "$path" ] || continue
-      tmux kill-session -t "=$s"
-      echo "セッション ${s} を削除しました"
+    while IFS= read -r session; do
+      tmux kill-session -t "=$session"
+      echo "束 ${session} を終了しました"
       killed=$((killed + 1))
-    done < <(tmux list-sessions -F "#{session_name}${TAB}#{@dev_path}" 2>/dev/null)
-    [ "$killed" -gt 0 ] || echo "dev セッションはありません"
+    done < <(tmux list-sessions -F "#{session_name}${TAB}#{@dev_bundle}" 2>/dev/null | awk -F'\t' '$2 == "1" { print $1 }')
+    [ "$killed" -gt 0 ] || echo "dev の束はありません"
     return 0
   fi
   if [ -z "$name" ]; then
-    name="$(find_session_for_root "$(project_root)")" ||
-      { echo "このプロジェクトの dev セッションはありません"; return 0; }
+    name="$(current_bundle)" || die "dev の束の中で実行するか、束の名前を指定してください（一覧: dev ls）"
   fi
-  tmux has-session -t "=$name" 2>/dev/null || { echo "セッション ${name} はありません"; return 0; }
+  tmux has-session -t "=$name" 2>/dev/null || { echo "束 ${name} はありません"; return 0; }
   tmux kill-session -t "=$name"
-  echo "セッション ${name} を削除しました"
-}
-
-check_agent_arg() {
-  case "${1:-}" in
-    claude | codex | copilot | player | impl) ;;
-    *) die "対象は claude / codex / copilot / player / impl のいずれかです: ${1:-（未指定）}" ;;
-  esac
-}
-
-# CLI が終了してシェルに戻ったペインか
-# （このシェル名リストは tmux/dotbar-right.sh の稼働判定・tmux/pick.sh の
-# shell ペイン同定と同じもの。変えるときは3箇所とも）
-is_shell_command() {
-  case "$1" in
-    bash | zsh | sh | dash | fish) return 0 ;;
-    *) return 1 ;;
-  esac
-}
-
-resolve_agent_pane() {
-  local session="$1" agent="$2" pane
-  pane="$(find_agent_pane "$session" "$agent")"
-  [ -n "$pane" ] ||
-    die "セッション ${session} に ${agent} ペインが見つかりません（dev kill && dev で再構築できます）"
-  echo "$pane"
-}
-
-cmd_send() {
-  require_tmux
-  local agent="${1:-}" msg session pane current
-  check_agent_arg "$agent"
-  shift
-  [ $# -ge 1 ] || die "メッセージがありません（複数行は dev send ${agent} - で標準入力から）"
-  if [ "$1" = "-" ]; then
-    msg="$(cat)"
-  else
-    msg="$*"
-  fi
-  [ -n "$msg" ] || die "メッセージが空です"
-
-  session="$(target_session)"
-  pane="$(resolve_agent_pane "$session" "$agent")"
-
-  # CLI が終了したペインへ送るとシェルコマンドとして実行されてしまうため必ず拒否する
-  current="$(tmux display-message -p -t "$pane" '#{pane_current_command}')"
-  if is_shell_command "$current"; then
-    die "${agent} ペインはシェルに戻っています（CLI 未起動/終了済み）。ペインで ${agent} を起動してください"
-  fi
-
-  # 新しいタスクを送るので前タスクの dev report 状態（done/blocked/理由）をクリアする
-  # （残ったままだと dotbar と dev status が前のタスクの結果を返し続ける）
-  tmux set-option -p -t "$pane" @dev_status ""
-  tmux set-option -p -t "$pane" @dev_reason ""
-  # hooks 未導入の環境でも前タスクの「入力待ち」表示を残さない
-  tmux set-option -p -u -t "$pane" @dev_attention 2>/dev/null || true
-
-  if [ "${msg//$'\n'/}" != "$msg" ]; then
-    # 改行を send-keys で送ると TUI が1行目で送信確定するため bracketed paste で渡す
-    printf '%s' "$msg" | tmux load-buffer -b devsend -
-    tmux paste-buffer -p -d -b devsend -t "$pane"
-  else
-    tmux send-keys -t "$pane" -l -- "$msg"
-  fi
-  # ペーストの終端シーケンスと同じ読み取りチャンクに Enter が入ると、TUI はそれを
-  # 「ペースト中の改行」として扱うため送信されない。長文ほど描画に時間がかかるので
-  # メッセージ長に比例して待つ（上限3秒）。
-  # bash の整数演算のみで計算する（awk の printf はロケールにより小数点がカンマになり得るため使わない）。
-  local wait_ms=$((800 + ${#msg}))
-  ((wait_ms > 3000)) && wait_ms=3000
-  sleep "$(printf '%d.%03d' $((wait_ms / 1000)) $((wait_ms % 1000)))"
-
-  # Enter が効いたかを画面の変化で確かめる。送信されれば入力欄がクリアされて履歴が
-  # 伸びるため画面は必ず動く（TUI の内部構造に依存しない判定。アイドル時に再描画が
-  # 走らないことは codex/copilot で確認済み）。
-  # 変化がないときだけ再送する——無条件の二重送信は、確認プロンプトが出ていた場合に
-  # Enter がそのまま承認として解釈されてしまう
-  local before after retried=""
-  before="$(tmux capture-pane -p -t "$pane")"
-  tmux send-keys -t "$pane" Enter
-  sleep 1
-  after="$(tmux capture-pane -p -t "$pane")"
-  if [ "$after" = "$before" ]; then
-    tmux send-keys -t "$pane" Enter
-    retried="（Enter を再送）"
-    sleep 1
-    after="$(tmux capture-pane -p -t "$pane")"
-  fi
-  if [ "$after" = "$before" ]; then
-    # 断定はできない（TUI が本当に何も描画しない場合もある）ため警告にとどめる
-    echo "dev: ${agent} ペインへ送信しましたが画面が変化していません。届いていない可能性があるため dev peek ${agent} で確認してください" >&2
-    return 0
-  fi
-  echo "${session} の ${agent} ペインへ送信しました${retried}"
-}
-
-# エージェントの状態を一語で返す。マネージャー役（Claude Code）が委譲タスクの完了を
-# 待つときに peek（画面 40 行の取り込み）の代わりに読む軽量経路。
-#   running        CLI 稼働中（報告なし）
-#   done           dev report done による完了報告あり
-#   blocked: 理由  dev report blocked による停止報告あり
-#   shell          CLI が終了してシェルに戻っている
-cmd_status() {
-  require_tmux
-  local agent="${1:-}" session pane state cmd reason
-  check_agent_arg "$agent"
-  session="$(target_session)"
-  pane="$(resolve_agent_pane "$session" "$agent")"
-  state="$(tmux show-options -p -qv -t "$pane" @dev_status)"
-  case "$state" in
-    done)
-      echo "done"
-      ;;
-    blocked)
-      reason="$(tmux show-options -p -qv -t "$pane" @dev_reason)"
-      echo "blocked${reason:+: $reason}"
-      ;;
-    *)
-      cmd="$(tmux display-message -p -t "$pane" '#{pane_current_command}')"
-      if is_shell_command "$cmd"; then
-        echo "shell"
-      else
-        echo "running"
-      fi
-      ;;
-  esac
-}
-
-# dev wait が使う待機チャネル名。鍵をペインIDにするのは、tmux サーバが %番号を
-# 再利用しないため、セッション再構築で古い残留シグナルが新しいペインへ漏れないから
-wait_channel() {
-  echo "dev-wait-$1"
-}
-
-# ペインが生きているか。消えたペインを -t に渡しても display-message や show-options は
-# 成功して空文字を返すため（tmux 3.4 で確認）、生存は一覧との照合でしか判定できない
-pane_alive() {
-  tmux list-panes -a -F '#{pane_id}' 2>/dev/null | grep -qxF -- "$1"
-}
-
-# チャネルが起こされるか secs 秒経つまで待つ。
-# timeout が無い環境では素のポーリングへ縮退する（tmux wait-for 自体はタイムアウトを
-# 持たないため、単独で使うと相手が死んだときに復帰できなくなる）
-wait_tick() {
-  local channel="$1" secs="$2"
-  if command -v timeout >/dev/null 2>&1; then
-    # 時間切れ(124)も tmux 側のエラーも区別しない。判定は呼び出し側の状態確認に任せる
-    timeout "$secs" tmux wait-for "$channel" >/dev/null 2>&1 || true
-    return 0
-  fi
-  sleep "$secs"
-}
-
-# プレイヤーの dev report を待つ。dev status のポーリングと違い報告と同時に起きる。
-# 状態の正は @dev_status のままで、wait-for は「起こす」役しか持たない。
-# そのためシグナルを取りこぼしても残留しても、起きたあとの状態確認で結論は必ず正しくなる。
-# 出力は dev status と同じ一語。終了コードで分岐できる:
-#   0 done / 2 blocked / 3 timeout / 4 shell（CLI が終了した）
-cmd_wait() {
-  require_tmux
-  local agent="${1:-}" limit=600 session pane channel state reason tick began elapsed waited=0
-  check_agent_arg "$agent"
-  shift
-  while [ $# -gt 0 ]; do
-    case "$1" in
-      --timeout | -t)
-        [ -n "${2:-}" ] || die "--timeout には秒数を指定してください（0 で無制限）"
-        case "$2" in
-          *[!0-9]*) die "--timeout は0以上の整数で指定してください: $2" ;;
-        esac
-        limit="$2"
-        shift 2
-        ;;
-      *) die "不明なオプション: $1" ;;
-    esac
-  done
-
-  session="$(target_session)"
-  pane="$(resolve_agent_pane "$session" "$agent")"
-  channel="$(wait_channel "$pane")"
-
-  while true; do
-    # wait-for は相手が消えても待ち続けるため、毎周ペインの生存から確かめる
-    pane_alive "$pane" ||
-      die "${agent} ペインが消滅しました（セッション ${session}）"
-
-    state="$(tmux show-options -p -qv -t "$pane" @dev_status)"
-    if [ "$state" = "done" ]; then
-      echo "done"
-      return 0
-    fi
-    if [ "$state" = "blocked" ]; then
-      reason="$(tmux show-options -p -qv -t "$pane" @dev_reason)"
-      echo "blocked${reason:+: $reason}"
-      return 2
-    fi
-
-    # CLI が落ちてシェルに戻っていたら dev report は永遠に来ない
-    if is_shell_command "$(tmux display-message -p -t "$pane" '#{pane_current_command}')"; then
-      echo "shell"
-      return 4
-    fi
-
-    if [ "$limit" -ne 0 ] && [ "$waited" -ge "$limit" ]; then
-      echo "timeout"
-      return 3
-    fi
-
-    tick="$DEV_WAIT_TICK_MAX"
-    if [ "$limit" -ne 0 ] && [ "$((limit - waited))" -lt "$tick" ]; then
-      tick="$((limit - waited))"
-    fi
-    began="$SECONDS"
-    wait_tick "$channel" "$tick"
-    elapsed="$((SECONDS - began))"
-    if [ "$elapsed" -le 0 ]; then
-      # 残留シグナルや tmux の即時エラーで戻ったとき busy loop にならないよう間を空ける
-      sleep 1
-      elapsed=1
-    fi
-    waited="$((waited + elapsed))"
-  done
+  echo "束 ${name} を終了しました"
 }
 
 # WSL から Windows のトースト通知を出すための PowerShell。WSL は appendWindowsPath=false
@@ -495,111 +381,102 @@ notify_windows() {
   )
 }
 
-# プレイヤー自身が完了/停止を報告する（AGENTS.md のプロトコルで実行を指示）。
-# ペイン出力の文字列監視と違い、指示文のエコーや過去タスクの残骸を誤検知しない。
-cmd_report() {
-  require_tmux
-  local state="${1:-}" reason="${2:-}" agent session
-  case "$state" in
-    done | blocked) ;;
-    *) die "使い方: dev report done | dev report blocked '理由'" ;;
-  esac
-  [ -n "${TMUX_PANE:-}" ] || die "tmux ペイン外からは報告できません（dev セッションのプレイヤーのペイン内で実行してください）"
-  agent="$(tmux show-options -p -qv -t "$TMUX_PANE" @dev_agent)"
-  [ -n "$agent" ] || die "このペインは dev のエージェントペインではありません（@dev_agent 未設定）"
 
-  tmux set-option -p -t "$TMUX_PANE" @dev_status "$state"
-  tmux set-option -p -t "$TMUX_PANE" @dev_reason "$reason" # done時は空で前回の理由を消す
-  # 待っている dev wait を即座に起こす。状態の記録は上で済んでいるため、
-  # 起こす側の失敗で報告そのものを失敗扱いにはしない（dev wait は最大 tick 秒で自力復帰する）
-  tmux wait-for -S "$(wait_channel "$TMUX_PANE")" 2>/dev/null || true
-  session="$(tmux display-message -p -t "$TMUX_PANE" '#{session_name}')"
-  if [ "$state" = "done" ]; then
-    desktop_notify normal "dev: ${session}" "${agent} が完了しました"
-  else
-    desktop_notify critical "dev: ${session}" "${agent} が停止しました${reason:+: $reason}"
-  fi
-  echo "報告しました: ${agent} → ${state}${reason:+ (${reason})}"
+METRICS_FILE="$DEV_STATE_DIR/metrics.tsv"
+
+# 計測の記録（承認待ち・上限到達）。1 行 = "epoch<TAB>日時<TAB>プロジェクト<TAB>出来事"
+record_metric() {
+  local event="$1" project
+  project="$(project_name "$(git rev-parse --show-toplevel 2>/dev/null || pwd)")"
+  mkdir -p "$DEV_STATE_DIR" 2>/dev/null || return 0
+  printf '%s\t%s\t%s\t%s\n' "$(date +%s)" "$(date '+%F %T')" "$project" "$event" >>"$METRICS_FILE" 2>/dev/null || true
 }
 
-# 各エージェント CLI の hooks から呼ばれ、ペインの @dev_attention を更新する。
-#   working  作業中（プロンプト送信・ツール実行のたびに戻す）→ 値を消す
-#   idle     ターン終了。人かマネージャーの次の入力を待っている
-#   waiting  承認や質問への回答待ち。放置すると作業が止まったままになる
-# --notify を付けるとデスクトップ通知も出す。
-# @dev_status（dev report の done/blocked）とは別の変数にする。Stop は毎ターン
-# 発火するため、タスク完了の明示的な報告と混ぜると dev wait が誤って起きる。
-# CLI の操作を止めないよう、どんな状況でも何も出力せず 0 で終わる
-# （Codex は Stop hook の標準出力を JSON として解釈するため）。
+# Claude Code の hooks から呼ばれ、列の状態（@dev_attention）・通知・計測を更新する。
+#   working    作業中（プロンプト送信・ツール実行のたびに戻す）→ 値を消す
+#   idle       ターン終了。次の入力を待っている
+#   waiting    承認や質問への回答待ち。放置すると作業が止まったままになる
+#   ratelimit  API の利用上限でターンが止まった（StopFailure）
+# --notify を付けるとデスクトップ通知も出す（本文はプロジェクト名＝どの列が呼んでいるか）。
+# Claude Code の操作を止めないよう、どんな状況でも何も出力せず 0 で終わる
 cmd_hook() {
-  local state="${1:-}" notify="${2:-}" agent session
-  # 標準入力に CLI からのイベント JSON が来るが読まない。読み切ろうとすると、
-  # 入力を閉じない呼び出し元で hook のタイムアウトまで止まるため
+  local state="${1:-}" notify="${2:-}" project
+  # 標準入力のイベント JSON は使わない。読み切りを待つと呼び出し元を止めることがあるため読まない
+  case "$state" in
+    waiting) record_metric waiting ;;
+    ratelimit) record_metric rate_limit ;;
+  esac
   [ -n "${TMUX_PANE:-}" ] || return 0
   command -v tmux >/dev/null 2>&1 || return 0
-  agent="$(tmux show-options -p -qv -t "$TMUX_PANE" @dev_agent 2>/dev/null || true)"
-  [ -n "$agent" ] || return 0
+  [ -n "$(tmux show-options -p -qv -t "$TMUX_PANE" @dev_agent 2>/dev/null || true)" ] || return 0
 
   case "$state" in
     working) tmux set-option -p -u -t "$TMUX_PANE" @dev_attention 2>/dev/null || true ;;
     idle | waiting) tmux set-option -p -t "$TMUX_PANE" @dev_attention "$state" 2>/dev/null || true ;;
+    ratelimit) tmux set-option -p -t "$TMUX_PANE" @dev_attention idle 2>/dev/null || true ;;
     *) return 0 ;;
   esac
-  # status-interval（15秒）を待たずにドットの色へ反映する
+  # status-interval（15秒）を待たずに見出しとステータスバーへ反映する
   tmux refresh-client -S 2>/dev/null || true
 
   [ "$notify" = "--notify" ] || return 0
-  session="$(tmux display-message -p -t "$TMUX_PANE" '#{session_name}' 2>/dev/null || true)"
+  project="$(tmux show-options -p -qv -t "$TMUX_PANE" @dev_project 2>/dev/null || true)"
   case "$state" in
-    waiting) desktop_notify critical "dev: ${session}" "${agent} が承認・回答を待っています" ;;
-    idle) desktop_notify normal "dev: ${session}" "${agent} が入力を待っています" ;;
+    waiting) desktop_notify critical "${project:-dev}" "承認・回答を待っています" ;;
+    idle) desktop_notify normal "${project:-dev}" "入力を待っています" ;;
+    ratelimit) desktop_notify critical "${project:-dev}" "利用上限に達して止まりました" ;;
   esac
   return 0
 }
 
-cmd_peek() {
-  require_tmux
-  local agent="${1:-}" lines=120 session pane
-  check_agent_arg "$agent"
-  shift
-  while [ $# -gt 0 ]; do
-    case "$1" in
-      -n)
-        [ -n "${2:-}" ] || die "-n には行数を指定してください"
-        lines="$2"
-        shift 2
-        ;;
-      *) die "不明なオプション: $1" ;;
-    esac
-  done
-  session="$(target_session)"
-  pane="$(resolve_agent_pane "$session" "$agent")"
-  tmux capture-pane -p -t "$pane" -S "-$lines"
+cmd_stats() {
+  local days="${1:-30}" since
+  [[ "$days" =~ ^[0-9]+$ ]] || die "使い方: dev stats [日数]"
+  [ -f "$METRICS_FILE" ] || { echo "記録はまだありません（$METRICS_FILE）"; return 0; }
+  since=$(($(date +%s) - days * 86400))
+  echo "直近 ${days} 日の承認待ち（プロジェクト別）:"
+  awk -F'\t' -v s="$since" '$1 >= s && $4 == "waiting" { n[$3]++ } END { for (p in n) printf "  %5d  %s\n", n[p], p }' "$METRICS_FILE" | sort -rn
+  echo "直近 ${days} 日の上限到達:"
+  awk -F'\t' -v s="$since" '$1 >= s && $4 == "rate_limit" { printf "  %s  %s\n", $2, $3 }' "$METRICS_FILE"
 }
 
-SUBCOMMAND="${1:-up}"
-shift || true
+# Auto memory の場所を一覧する（月次の見直し用。見直しそのものは人が行う）。
+# ディレクトリ名はプロジェクトのパスの / と . を - にしたもの。分かる範囲でパスに戻して併記する
+cmd_memories() {
+  local dir encoded path project files
+  declare -A path_of=()
+  while IFS= read -r project; do
+    path_of["${project//[\/.]/-}"]="$project"
+  done < <(list_projects)
+  for dir in "$HOME"/.claude/projects/*/memory; do
+    [ -d "$dir" ] || continue
+    encoded="$(basename "$(dirname "$dir")")"
+    path="${path_of[$encoded]:-?}"
+    files="$(find "$dir" -maxdepth 1 -name '*.md' ! -name MEMORY.md | wc -l)"
+    printf '%3d件  %s  (%s)\n' "$files" "$dir" "$path"
+  done
+}
+
+SUBCOMMAND="${1:-}"
+[ $# -eq 0 ] || shift
 
 case "$SUBCOMMAND" in
-  up) cmd_up "$@" ;;
+  "") cmd_open ;;
+  add) cmd_add "$@" ;;
+  close) cmd_close "$@" ;;
   ls) cmd_ls "$@" ;;
   kill) cmd_kill "$@" ;;
-  send) cmd_send "$@" ;;
-  peek) cmd_peek "$@" ;;
-  status) cmd_status "$@" ;;
-  wait) cmd_wait "$@" ;;
-  report) cmd_report "$@" ;;
+  board) exec "$REPO_DIR/scripts/board.sh" "$@" ;;
+  check) exec "$REPO_DIR/scripts/check.sh" "$@" ;;
   hook) cmd_hook "$@" ;;
+  stats) cmd_stats "$@" ;;
+  memories) cmd_memories "$@" ;;
   init) exec "$REPO_DIR/scripts/init.sh" "$@" ;;
   clean) exec "$REPO_DIR/scripts/clean.sh" "$@" ;;
   install) exec "$REPO_DIR/scripts/install.sh" "$@" ;;
   uninstall) exec "$REPO_DIR/scripts/uninstall.sh" "$@" ;;
   doctor) exec "$REPO_DIR/scripts/doctor.sh" "$@" ;;
   help | --help | -h) usage ;;
-  *)
-    echo "不明なサブコマンド: $SUBCOMMAND" >&2
-    echo "" >&2
-    usage >&2
-    exit 1
-    ;;
+  -*) die "不明なオプション: $SUBCOMMAND（dev help）" ;;
+  *) cmd_open "$SUBCOMMAND" "$@" ;;
 esac

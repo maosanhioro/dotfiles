@@ -327,37 +327,6 @@ if [ -n "$zsh_path" ] && [ "$login_shell" != "$zsh_path" ]; then
 fi
 
 ############################################
-# ~/.codex/config.toml（リンクではなくコピー。project trust をローカル保持するため）
-############################################
-if [ -L "$CODEX_CONFIG" ]; then
-  echo "~/.codex/config.toml を実ファイルへ移行中（ローカル状態を保持するため）"
-  run rm "$CODEX_CONFIG"
-  run install -m 600 "$CODEX_CONFIG_TEMPLATE" "$CODEX_CONFIG"
-elif [ -f "$CODEX_CONFIG" ]; then
-  echo "~/.codex/config.toml は既存のローカル実ファイルを保持"
-elif [ -e "$CODEX_CONFIG" ]; then
-  echo "~/.codex/config.toml は通常ファイルではないためスキップ"
-else
-  echo "~/.codex/config.toml をテンプレートから作成"
-  run mkdir -p "$(dirname "$CODEX_CONFIG")"
-  run install -m 600 "$CODEX_CONFIG_TEMPLATE" "$CODEX_CONFIG"
-fi
-
-# 既存の実ファイルにはテンプレートの後から足した設定が入らないため、ここで補う。
-# alternate_screen: 出力を tmux のスクロールバックに残す（2026-10 追加）
-if [ -f "$CODEX_CONFIG" ] && ! grep -qE '^[[:space:]]*alternate_screen[[:space:]]*=' "$CODEX_CONFIG"; then
-  echo "~/.codex/config.toml に [tui] alternate_screen を追加"
-  if grep -qxF '[tui]' "$CODEX_CONFIG"; then
-    # [tui] を 2 回書くと Codex が起動時にエラーになるため、既存の表の直下に足す
-    run sed -i '/^\[tui\]$/a alternate_screen = "never"' "$CODEX_CONFIG"
-  elif [ "$DRY_RUN" -eq 1 ]; then
-    echo "[dry-run] ~/.codex/config.toml の末尾に [tui] を追記"
-  else
-    printf '\n[tui]\nalternate_screen = "never"\n' >>"$CODEX_CONFIG"
-  fi
-fi
-
-############################################
 # WSL interop（Linux から Windows の exe を起動する仕組み）の保護
 ############################################
 # WSL の全ディストリは1つのカーネルを共有しており、binfmt_misc の登録も共有になる。
@@ -461,22 +430,24 @@ fi
 # hooks は dotfiles を正とし、丸ごと置き換える（手で足した hook は消える。
 # 足したいときは agents/claude/hooks.json に書く）。
 # __DOTFILES__ はこのリポジトリの場所に置き換える（clone 先がマシンで違ってもよいように）
-# permissions.allow は手で足したルールや「常に許可」で増えたルールを残したいので、
-# 丸ごと置き換えずに agents/claude/permissions.json の allow を足し、remove を消すだけにする。
+# permissions の allow / ask / deny は手で足したルールや「常に許可」で増えたルールを残したいので、
+# 丸ごと置き換えずに agents/claude/permissions.json の各ルールを足し、remove を allow から消すだけにする。
 # remove は起動時に警告が出る旧い書き方（Edit(*) 等）を各マシンから消すためのもの
 if ! command -v jq >/dev/null 2>&1; then
   echo "jq が無いため Claude Code の hooks / permissions 設定をスキップ"
 elif [ -f "$CLAUDE_SETTINGS" ] && ! jq empty "$CLAUDE_SETTINGS" 2>/dev/null; then
   echo "~/.claude/settings.json が JSON として読めないため hooks / permissions 設定をスキップ"
 else
-  echo "~/.claude/settings.json の hooks と permissions.allow を設定中..."
+  echo "~/.claude/settings.json の hooks と permissions を設定中..."
   claude_settings_tmp="$(mktemp)"
   { cat "$CLAUDE_SETTINGS" 2>/dev/null || echo '{}'; } |
     jq --arg repo "$REPO_DIR" \
       --slurpfile hooks "$CLAUDE_HOOKS_TEMPLATE" \
       --slurpfile perms "$CLAUDE_PERMISSIONS_TEMPLATE" \
       '.hooks = ($hooks[0] | walk(if type == "string" then gsub("__DOTFILES__"; $repo) else . end))
-       | .permissions.allow = ((.permissions.allow // []) - $perms[0].remove - $perms[0].allow) + $perms[0].allow' \
+       | .permissions.allow = ((.permissions.allow // []) - $perms[0].remove - $perms[0].allow) + $perms[0].allow
+       | .permissions.ask = ((.permissions.ask // []) - $perms[0].ask) + $perms[0].ask
+       | .permissions.deny = ((.permissions.deny // []) - $perms[0].deny) + $perms[0].deny' \
       >"$claude_settings_tmp"
   run mkdir -p "$(dirname "$CLAUDE_SETTINGS")"
   run mv "$claude_settings_tmp" "$CLAUDE_SETTINGS"

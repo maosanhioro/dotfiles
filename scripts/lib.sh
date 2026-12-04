@@ -48,19 +48,17 @@ LINKS=(
   "$HOME/.local/bin/tmux-pane-info|tmux/pane-info.sh"
   "$HOME/.claude/CLAUDE.md|agents/AGENTS.md"
   "$HOME/.claude/plugins-optional.md|agents/claude/plugins-optional.md"
-  "$HOME/.codex/AGENTS.md|agents/AGENTS.md"
-  "$HOME/.copilot/copilot-instructions.md|agents/AGENTS.md"
-  "$HOME/.codex/hooks.json|agents/codex/hooks.json"
-  "$HOME/.copilot/hooks/dev.json|agents/copilot/hooks/dev.json"
-  "$HOME/.gemini/GEMINI.md|agents/AGENTS.md"
+  # サブエージェントは 1 ファイルずつ張る（~/.claude/agents に手で置いた定義を残すため）
+  "$HOME/.claude/agents/reviewer.md|agents/claude/agents/reviewer.md"
+  "$HOME/.claude/agents/researcher.md|agents/claude/agents/researcher.md"
+  # 全リポジトリ共通の git hooks（秘密情報の検査。各リポジトリ自身の hooks にも引き継ぐ）
+  "$HOME/.config/git/hooks|git/hooks"
   # xremap は Ubuntu Desktop でだけ動く。WSL に張っても読まれないだけで害はないため分岐しない
   "$HOME/.config/xremap/config.yml|xremap/config.yml"
   "$HOME/.config/systemd/user/xremap.service|xremap/xremap.service"
 )
 
 # リンクではなくコピーで配置するもの（project trust 等のローカル状態を保持するため）
-CODEX_CONFIG="$HOME/.codex/config.toml"
-CODEX_CONFIG_TEMPLATE="$REPO_DIR/agents/codex/config.toml"
 
 # Claude Code の hooks。settings.json は CLI が権限設定などを書き込むローカル状態の
 # ため、リンクせず "hooks" キーだけを install がこのファイルの内容で置き換える
@@ -102,7 +100,13 @@ LEGACY_PATHS=(
   "$HOME/.local/bin/aidev"
   "$HOME/.local/bin/dev-monitor" # 旧ポーリング監視（dev report へ移行済み）
   "$HOME/.agents/skills/dev"
-  "$HOME/.claude/skills/delegate" # 委譲スキル（Claude 一本化で廃止）
+  # Claude 一本化（2026-12）で廃止。install はリンクのときだけ消す（CLI 本体や実ファイルの設定は残す）
+  "$HOME/.claude/skills/delegate"
+  "$HOME/.codex/AGENTS.md"
+  "$HOME/.codex/hooks.json"
+  "$HOME/.copilot/copilot-instructions.md"
+  "$HOME/.copilot/hooks/dev.json"
+  "$HOME/.gemini/GEMINI.md"
   "$HOME/.vscode-server/data/User/instructions/personal-dev-rules.instructions.md"
 )
 
@@ -110,7 +114,6 @@ LEGACY_PATHS=(
 PROJECT_FILES_CORE=(
   "AGENTS.md"
   "CLAUDE.md"
-  "AGENT_HANDOFF_LOG.md"
 )
 PROJECT_FILES_LEGACY=(
   "CLAUDE.local.md"
@@ -126,3 +129,73 @@ PROJECT_RULES_MARKER="# プロジェクト固有の AI エージェントルー�
 
 GITIGNORE_HEADER="# AI agent files (managed by dev)"
 GITIGNORE_HEADER_LEGACY="# AI agent files (managed by aidev)"
+
+############################################
+# プロジェクトの探索と宣言（bin/dev・doctor・scripts/board.sh・scripts/check.sh が共有）
+############################################
+# 掲示板・関係の宣言・既読（マシンごと。リポジトリには置かない）
+DEV_DATA_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/dev"
+# hook の判定状態と計測の記録（消えても困らないもの）
+DEV_STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/dev"
+
+# プロジェクトを探す場所を1行ずつ出す。~/.zshrc.local の DEV_ROOTS（: 区切り）で上書きできる
+dev_roots() {
+  local root
+  if [ -n "${DEV_ROOTS:-}" ]; then
+    tr ':' '\n' <<<"$DEV_ROOTS" | while IFS= read -r root; do
+      [ -n "$root" ] && echo "${root/#\~/$HOME}"
+    done
+    return 0
+  fi
+  if [ -d "$HOME/Projects" ]; then
+    echo "$HOME/Projects"
+  else
+    echo "$HOME"
+  fi
+}
+
+# 探す場所の直下にある git リポジトリの絶対パスを1行ずつ出す（glob の * は隠しディレクトリを含まない）
+list_projects() {
+  local root dir
+  while IFS= read -r root; do
+    [ -d "$root" ] || continue
+    for dir in "$root"/*/; do
+      dir="${dir%/}"
+      [ -e "$dir/.git" ] && echo "$dir"
+    done
+  done < <(dev_roots)
+}
+
+# プロジェクトの名前（tmux の列・Claude Code のセッション名・掲示板のファイル名に使う）。
+# . や : は tmux のターゲット指定で特別扱いされるため - に寄せる
+project_name() {
+  local name
+  name="$(basename "$1" | tr -c 'A-Za-z0-9_-' '-' | sed -e 's/--*/-/g' -e 's/^-//' -e 's/-$//')"
+  echo "${name:-proj}"
+}
+
+# 名前からプロジェクトのパスを引く（見つからなければ空）
+project_path_by_name() {
+  local dir
+  while IFS= read -r dir; do
+    [ "$(project_name "$dir")" = "$1" ] && { echo "$dir"; return 0; }
+  done < <(list_projects)
+  return 0
+}
+
+# プロジェクトの指示ファイル（dev init が置く AGENTS.md。無ければ CLAUDE.md）
+project_rules_file() {
+  local file
+  for file in "$1/AGENTS.md" "$1/CLAUDE.md"; do
+    [ -f "$file" ] && { echo "$file"; return 0; }
+  done
+  return 0
+}
+
+# 指示ファイルの宣言 "- <key>: `値`" の値を1行ずつ出す（例: - verify: `npm test`）
+project_decl() {
+  local file
+  file="$(project_rules_file "$1")"
+  [ -n "$file" ] || return 0
+  sed -n "s/^- $2: \`\\(.*\\)\`[[:space:]]*\$/\\1/p" "$file"
+}

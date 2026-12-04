@@ -10,6 +10,7 @@ usage() {
 dev init が配置した AI 設定ファイルと .gitignore のエントリを削除します。
 旧構成の残骸（CLAUDE.local.md, SKILL.md, CODEX.md, GEMINI.md,
 .github/copilot-instructions.md）も対象です。
+AGENT_HANDOFF_LOG.md（廃止した旧作業ログ）は記録なので消しません。
 
 オプション:
   --dry-run   実行せずに内容だけ表示

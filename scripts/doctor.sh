@@ -92,14 +92,6 @@ check_cmd node "node (Mason の LSP サーバ実行に必要)"
 check_cmd jq "jq (install の Claude Code hooks 設定に必要)"
 check_cmd shellcheck "shellcheck (dotfiles の scripts/lint.sh が使う。無ければ構文チェックだけになる)"
 check_cmd claude "Claude Code (claude)"
-check_cmd codex "Codex CLI (codex)"
-check_cmd copilot "GitHub Copilot CLI (copilot)"
-player="${DEV_PLAYER:-codex}"
-if command -v "$player" >/dev/null 2>&1; then
-  ok "pane2 プレイヤー: $player（DEV_PLAYER で切替可）"
-else
-  warn "pane2 プレイヤー ${player} が見つかりません（DEV_PLAYER=codex か =copilot に切替、または該当 CLI を導入）"
-fi
 
 bold "リンク（対応表: scripts/lib.sh）"
 for pair in "${LINKS[@]}"; do
@@ -201,16 +193,6 @@ else
 fi
 
 bold "ローカル状態ファイル"
-if [ -L "$CODEX_CONFIG" ]; then
-  warn "~/.codex/config.toml はシンボリックリンクです（project trust を保持するため通常ファイル推奨。install で移行されます）"
-elif [ -f "$CODEX_CONFIG" ]; then
-  ok "~/.codex/config.toml (regular file)"
-  if grep -q 'project_doc_fallback_filenames' "$CODEX_CONFIG"; then
-    warn "~/.codex/config.toml に project_doc_fallback_filenames が残っています（プロジェクト側は AGENTS.md 標準名に移行済みのため不要。手動で削除してください）"
-  fi
-else
-  warn "~/.codex/config.toml が見つかりません"
-fi
 for f in "$HOME/.gitconfig.local" "$HOME/.bashrc.local" "$HOME/.zshrc.local"; do
   if [ -f "$f" ]; then
     ok "$f"
@@ -218,6 +200,23 @@ for f in "$HOME/.gitconfig.local" "$HOME/.bashrc.local" "$HOME/.zshrc.local"; do
     info "$f なし（install で雛形が作られます）"
   fi
 done
+
+bold "廃止した AGENT_HANDOFF_LOG.md の未完了項目（後継は dev board。移すかどうかは手で決める）"
+found_handoff=0
+while IFS= read -r project; do
+  log="$project/AGENT_HANDOFF_LOG.md"
+  [ -f "$log" ] || continue
+  # 各項目は "## " の見出しで始まり、"**Status**: <状態>" を持つ（"pending | in_progress | done" は書式の見本なので除く）
+  pending="$(awk '/^## /{title=$0} /\*\*Status\*\*:/ && /(pending|in_progress)/ && !/pending \| in_progress/ {print "    " title " → " substr($0, 1, 80)}' "$log")"
+  if [ -n "$pending" ]; then
+    warn "$log に未完了の項目があります:"
+    echo "$pending"
+    found_handoff=1
+  else
+    info "$log（未完了なし。不要なら手で削除してよい）"
+  fi
+done < <(list_projects)
+[ "$found_handoff" -eq 0 ] && ok "未完了の項目なし"
 
 bold "旧構成の残骸"
 found_legacy=0

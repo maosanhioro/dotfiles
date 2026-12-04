@@ -8,7 +8,7 @@ usage() {
 使い方: ./scripts/uninstall.sh [options]
 
 dotfiles が張ったシンボリックリンクと tmux-dotbar を削除します。
-ローカル状態（~/.codex/config.toml, ~/.gitconfig.local, ~/.bashrc.local, ~/.zshrc.local）は残します。
+ローカル状態（~/.gitconfig.local, ~/.bashrc.local, ~/.zshrc.local）は残します。
 ログインシェルは変更しません（bash に戻す場合: chsh -s /bin/bash）。
 
 オプション:
@@ -65,7 +65,6 @@ fi
 
 echo
 echo "以下のローカル状態ファイルは残しています（不要なら手動で削除してください）:"
-echo "  ~/.codex/config.toml"
 echo "  ~/.gitconfig.local"
 echo "  ~/.bashrc.local"
 echo "  ~/.zshrc.local"

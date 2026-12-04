@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# tmux-dotbar 右側: dev エージェント稼働状況 / 負荷 / メモリ / 時刻。
+# tmux-dotbar 右側: dev の列ごとの状態 / 負荷 / メモリ / 時刻。
 # 背景色で塗ったカプセル記号（旧デザイン）は GNOME Terminal(VTE) で上端が欠けて
 # 描画される既知の不具合があったため廃止し、前景色のテキスト＋アイコンと
 # 通常の罫線文字（│）区切りだけで表現する（starship.toml と揃えた方針）。
@@ -22,8 +22,7 @@ C_MUTED="#5c6370"
 C_FG="#dcdfe4"
 C_ON="#98c379"     # CLI 稼働中のドット色
 C_OFF="#5c6370"    # シェルに戻った（停止）のドット色
-C_DONE="#e5c07b"   # dev-monitor が DEV_DONE を検知（レビュー待ち）
-C_BLOCKED="#e06c75" # dev-monitor が DEV_BLOCKED を検知（要対応）
+C_ALERT="#e06c75"   # メーターの高負荷
 C_WAITING="#d19a66" # hook: 承認・回答待ち（人が対応しないと進まない）
 IDLE_DOT=$'○'       # hook: ターン終了・入力待ち（色は稼働中と同じで中抜き）
 
@@ -38,46 +37,30 @@ sep() {
 
 out=""
 
-# dev セッションなら各ペイン（claude / プレイヤー）の稼働状態をドットで表示
-# （@dev_agent は bin/dev が設定。@dev_status はプレイヤーが dev report で設定する）
-# 色の優先順位: blocked（要対応）は CLI がクラッシュ/終了してシェルに戻っていても
-# 赤を維持する。done はタスク単位の状態なので CLI 終了（灰）に譲る。
-# @dev_agent 未設定のペインは -f フィルタで最初から除外する
-# （bash の read は IFS=タブでも先頭が空フィールドだと詰めてしまうため、
-#   シェル側で agent=="" を弾くのではなく tmux 側で事前に絞る）
+# dev の束なら、列（プロジェクト）ごとに Claude Code の状態をドットで表示する。
+# @dev_role / @dev_project は bin/dev が、@dev_attention は Claude Code の hooks が dev hook 経由で設定する。
+# 優先順位: シェルに戻った（停止）> waiting（承認待ち）> idle（入力待ち）> 作業中
+# タブは IFS の空白扱いで連続すると1つに詰められるため、空になりうる attention には a: を前置する
 if [ -n "$SESSION" ]; then
-  agents=""
-  # @dev_attention は各 CLI の hooks が bin/dev hook 経由で設定する（未導入なら常に空）。
-  # 優先順位: blocked > シェルに戻った > waiting（承認待ち）> done > idle > 稼働中
-  # タブは IFS の空白扱いで連続すると1つに詰められ、空の status の位置に attention が
-  # ずれて入る。そのため status / attention には s: / a: を前置して空にしない
-  while IFS="$TAB" read -r agent cmd status attention; do
-    status="${status#s:}"
+  columns=""
+  while IFS="$TAB" read -r project cmd attention; do
     attention="${attention#a:}"
     dot="$DOT"
-    if [ "$status" = "blocked" ]; then
-      color="$C_BLOCKED"
-    else
-      # このシェル名リストは bin/dev の is_shell_command・tmux/pick.sh の
-      # shell ペイン同定と同じもの。変えるときは3箇所とも
-      case "$cmd" in
-        bash | zsh | sh | dash | fish) color="$C_OFF" ;;
-        *)
-          if [ "$attention" = "waiting" ]; then
-            color="$C_WAITING"
-          elif [ "$status" = "done" ]; then
-            color="$C_DONE"
-          else
-            color="$C_ON"
-            [ "$attention" = "idle" ] && dot="$IDLE_DOT"
-          fi
-          ;;
-      esac
-    fi
-    agents="${agents}#[fg=${color}]${dot}#[fg=${C_FG}] ${agent}  "
-  done < <(tmux list-panes -s -t "=$SESSION" -f "#{@dev_agent}" -F "#{@dev_agent}${TAB}#{pane_current_command}${TAB}s:#{@dev_status}${TAB}a:#{@dev_attention}" 2>/dev/null)
-  agents="${agents%  }"
-  [ -n "$agents" ] && out="${agents}$(sep)"
+    # このシェル名リストは scripts/board.sh の running_projects・tmux.conf の @dev_state と同じもの
+    case "$cmd" in
+      bash | zsh | sh | dash | fish) color="$C_OFF" ;;
+      *)
+        case "$attention" in
+          waiting) color="$C_WAITING" ;;
+          idle) color="$C_ON" dot="$IDLE_DOT" ;;
+          *) color="$C_ON" ;;
+        esac
+        ;;
+    esac
+    columns="${columns}#[fg=${color}]${dot}#[fg=${C_FG}] ${project}  "
+  done < <(tmux list-panes -s -t "=$SESSION" -f "#{==:#{@dev_role},claude}" -F "#{@dev_project}${TAB}#{pane_current_command}${TAB}a:#{@dev_attention}" 2>/dev/null)
+  columns="${columns%  }"
+  [ -n "$columns" ] && out="${columns}$(sep)"
 fi
 
 # 使用率（0〜100）を横棒にする。高負荷（METER_ALERT% 以上）は棒を赤にして目に留まるようにする
@@ -85,7 +68,7 @@ meter() {
   local percent="$1" color="$2" cells="$3" on="$4" off="$5"
   local filled=$(((percent * cells + 50) / 100))
   [ "$filled" -gt "$cells" ] && filled="$cells"
-  [ "$percent" -ge "$METER_ALERT" ] && color="$C_BLOCKED"
+  [ "$percent" -ge "$METER_ALERT" ] && color="$C_ALERT"
   local bar_on="" bar_off="" i
   for ((i = 0; i < filled; i++)); do bar_on+="$on"; done
   for ((i = filled; i < cells; i++)); do bar_off+="$off"; done
