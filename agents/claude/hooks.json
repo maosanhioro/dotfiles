@@ -1,10 +1,4 @@
 {
-  "PreToolUse": [
-    {
-      "matcher": "Edit|Write|MultiEdit",
-      "hooks": [{ "type": "command", "command": "__DOTFILES__/scripts/dev-guard-delegate.sh" }]
-    }
-  ],
   "UserPromptSubmit": [
     { "hooks": [{ "type": "command", "command": "$HOME/.local/bin/dev hook working", "timeout": 5 }] }
   ],

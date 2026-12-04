@@ -47,7 +47,6 @@ LINKS=(
   "$HOME/.local/bin/dev-pick|tmux/pick.sh"
   "$HOME/.local/bin/tmux-pane-info|tmux/pane-info.sh"
   "$HOME/.claude/CLAUDE.md|agents/AGENTS.md"
-  "$HOME/.claude/skills/delegate|agents/claude/skills/delegate"
   "$HOME/.claude/plugins-optional.md|agents/claude/plugins-optional.md"
   "$HOME/.codex/AGENTS.md|agents/AGENTS.md"
   "$HOME/.copilot/copilot-instructions.md|agents/AGENTS.md"
@@ -103,6 +102,7 @@ LEGACY_PATHS=(
   "$HOME/.local/bin/aidev"
   "$HOME/.local/bin/dev-monitor" # 旧ポーリング監視（dev report へ移行済み）
   "$HOME/.agents/skills/dev"
+  "$HOME/.claude/skills/delegate" # 委譲スキル（Claude 一本化で廃止）
   "$HOME/.vscode-server/data/User/instructions/personal-dev-rules.instructions.md"
 )
 

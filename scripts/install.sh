@@ -108,7 +108,7 @@ if ! command -v rg >/dev/null 2>&1; then
   apt_install ripgrep
 fi
 
-# jq: Claude Code の hooks 設定（このスクリプト後半）と dev-guard-delegate.sh が使う
+# jq: Claude Code の hooks 設定（このスクリプト後半）が使う
 if ! command -v jq >/dev/null 2>&1; then
   echo "jq をインストール中..."
   apt_install jq

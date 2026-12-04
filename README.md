@@ -72,12 +72,9 @@ claude は作業中ずっと見続けるので全高、プレイヤーと shell 
 
 ### AI エージェント連携
 
-Claude Code に「実装して」「codex/copilot にやらせて」と頼むと、
-delegate スキルが `dev send player` / `dev peek player` で隣のペインのプレイヤーに
-委譲する（`player` は実体が codex でも copilot でも自動で解決される別名）。
+Claude Code からプレイヤーへの自動委譲（delegate スキル）は Claude 一本化で廃止した。
+以下は手動で使う場合の仕組み（`player` は実体が codex でも copilot でも自動で解決される別名）。
 
-- 依頼は `[FROM: Claude Code]` ヘッダ付きで送られ、受け側は完了時に `DEV_DONE` を出力する（`agents/AGENTS.md` で定義）
-- 委譲結果の承認・コミットは人間が判断する（スキルに明文化済み）
 - 手動でも使える: `git diff | dev send player -` → `dev wait player` → `dev peek player`
 - 完了の待ち方は 2 通り。`dev status` は状態を一語返すだけ（ポーリング用）、
   `dev wait` は報告が来るまでブロックする。`dev wait` は tmux の `wait-for` で
@@ -111,7 +108,6 @@ delegate スキルが `dev send player` / `dev peek player` で隣のペイン�
 | `~/.codex/AGENTS.md` | `agents/AGENTS.md` | シンボリックリンク |
 | `~/.copilot/copilot-instructions.md` | `agents/AGENTS.md` | シンボリックリンク（Copilot CLI のユーザー単位の指示） |
 | `~/.gemini/GEMINI.md` | `agents/AGENTS.md` | シンボリックリンク |
-| `~/.claude/skills/delegate` | `agents/claude/skills/delegate` | 委譲スキル |
 | `~/.claude/plugins-optional.md` | `agents/claude/plugins-optional.md` | プロジェクトごとに入れる拡張の候補一覧（作業が当てはまると Claude が導入を提案する） |
 | `~/.codex/config.toml` | `agents/codex/config.toml` | **コピー**（project trust 等のローカル状態を保持するため。テンプレート変更は手動反映） |
 | `~/.codex/hooks.json` | `agents/codex/hooks.json` | シンボリックリンク（状態表示の hooks） |
@@ -289,7 +285,6 @@ dotfiles/
 │   ├── claude/hooks.json           # ~/.claude/settings.json の hooks の正本
 │   ├── claude/plugins.txt          # user スコープで入れる Claude Code プラグインの一覧
 │   ├── claude/plugins-optional.md  # プロジェクトごとに入れる拡張の候補一覧
-│   ├── claude/skills/delegate/     # Claude Code 委譲スキル
 │   └── templates/       # dev init 用テンプレート
 ├── shell/common.sh      # bash / zsh 共通のエイリアス・関数（二重管理を防ぐ）
 ├── zsh/zshrc            # メインシェル設定 + starship.toml（プロンプト）
