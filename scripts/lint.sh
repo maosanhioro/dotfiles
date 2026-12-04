@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 渡されたファイルを種類ごとに検査する（シェル: 構文 + shellcheck、JSON: jq、TOML: tomllib）。
-# テストも CI もないため、壊れたまま気づかない状態を減らすのが目的。
-# 呼び出し元: .claude/hooks/lint-edited-file.sh（Claude の編集直後）、.githooks/pre-commit（誰の変更でもコミット時）
+# 壊れたまま気づかない状態を減らすのが目的。
+# 呼び出し元: .claude/hooks/lint-edited-file.sh（Claude の編集直後）、.githooks/pre-commit（コミット時）、CI（全ファイル）
 # 使い方: scripts/lint.sh FILE...   問題があれば内容を stderr に出して exit 1
 set -euo pipefail
 

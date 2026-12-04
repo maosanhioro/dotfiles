@@ -1,0 +1,25 @@
+# dotfiles 自体の検査。対象環境（自宅の Ubuntu・各 WSL）のどれか一つだけ壊れる事態を早く見つけるため、
+# push と PR のたびに lint・テスト・install の dry-run を Ubuntu で回す。秘密情報は使わない（公開リポジトリ）
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      # アクションは版をコミットの SHA で固定する（タグは付け替えられるため）。v4.2.2
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: テストに使うコマンド（tmux は dev の列構成のテスト用）
+        run: sudo apt-get update -q && sudo apt-get install -y -q tmux shellcheck jq zsh
+      - name: lint
+        run: git ls-files -z | xargs -0 ./scripts/lint.sh
+      - name: test
+        run: ./scripts/test.sh
+      - name: install --dry-run（まっさらな HOME で）
+        run: HOME="$(mktemp -d)" ./scripts/install.sh --dry-run

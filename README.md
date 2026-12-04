@@ -1,16 +1,19 @@
 # dotfiles
 
-AI エージェント並列運用を前提とした開発環境の dotfiles。
+Claude Code で複数のプロジェクトを並行して進めることを前提にした開発環境の dotfiles。
 WSL / Ubuntu Desktop のどちらでも、同じ操作感の開発環境をこのリポジトリ一つで再現する。
 
 - **対象環境**: Ubuntu (WSL2) / Ubuntu Desktop
-- **ツール**: zsh + starship, tmux (tmux-dotbar), Neovim (LazyVim), Claude Code, プレイヤー（Codex CLI または GitHub Copilot CLI）
+- **ツール**: zsh + starship, tmux (tmux-dotbar), Neovim (LazyVim), Claude Code
 - **範囲**: 端末の中に限らず、開発の操作感に関わるもの（端末エミュレータの設定、キーリマップ）まで含める。
   壁紙や一般アプリの導入など、開発の操作感に関係しないものは含めない
 - **思想**:
-  - 1 プロジェクト = 1 tmux セッション。`dev` 一発で 3 ペイン（Claude Code / プレイヤー / shell）が立ち上がる
-  - Claude Code = 設計・マネジメント（マネージャー）、プレイヤー（個人用は Codex、会社支給機は GitHub Copilot CLI）= 実装。最終判断は人間
-  - AI への指示ファイルは単一正本（`agents/AGENTS.md`）から全ツールへリンク。編集は 1 箇所
+  - 開発 AI は Claude に一本化する（企画・要件は Claude.ai、設計〜実装〜レビューは Claude Code）。
+    別ベンダーの CLI への委譲はやめた（2026-12。旧構成はタグ `pre-claude-only`）
+  - 1 タブ = 作業の束、1 列 = 1 プロジェクト（上 Claude Code／下 shell）。最大 4 列を横に並べる
+  - 機械的に判定できる品質の確認（検証の実行・テストやドキュメントの更新漏れ・戻せない git 操作）は hook で行い、
+    人は判断と承認に集中する。hook は LLM を使わない
+  - AI への指示は単一正本（`agents/AGENTS.md`）。編集は 1 箇所
   - 依存は負債。プラグインマネージャ（oh-my-zsh / TPM）は使わず、apt パッケージと直接 clone で構成
 
 ## セットアップ
@@ -36,67 +39,191 @@ dev doctor                   # 健全性チェック
 
 | コマンド | 動作 |
 | --- | --- |
-| `dev` | カレントプロジェクト（git ルート単位）のセッションを作成 or アタッチ |
-| `dev up <path>` | 指定パスのプロジェクトを開く |
-| `dev ls` | dev セッション一覧 |
-| `dev kill [name]` | セッション削除（`--all` で全部） |
-| `dev send <agent> <msg>` | claude / player ペインへメッセージ送信（`-` で標準入力) |
-| `dev peek <agent> [-n N]` | エージェントペインの直近出力を表示 |
-| `dev status <agent>` | エージェントの状態を一語で表示（running / done / blocked / shell） |
-| `dev wait <agent>` | 完了・停止の報告まで待つ（`--timeout N`、既定 600 秒） |
-| `dev init` / `dev clean` | プロジェクトの AI 設定ファイルを配置 / 削除 |
+| `dev` | プロジェクトを fzf で複数選択して開く（今いる git リポジトリは選択済み。`Tab` で選択） |
+| `dev <名前\|パス> ...` | 指定したプロジェクトを列に並べた束を開く（最大 4 列。超えるとエラー） |
+| `dev add <名前\|パス>` | 今いる束に列を足す |
+| `dev close [名前]` | 列（Claude Code と shell）をまとめて閉じる（既定: 今いる列。`prefix + C` でも可） |
+| `dev ls` / `dev kill [束\|--all]` | 束の一覧 / 終了（引数なしで今いる束） |
+| `dev board ...` | プロジェクト間の掲示板（下の「プロジェクト間の連絡」） |
+| `dev stats [日数]` / `dev memories` | 計測の集計 / Auto memory の場所の一覧（下の「運用」） |
+| `dev init` / `dev clean` | プロジェクトの AGENTS.md（固有ルール・検証の宣言）を配置 / 削除 |
 | `dev install` / `dev uninstall` / `dev doctor` | dotfiles 自体の管理 |
 
-### セッションレイアウト
+### 束と列
 
 ```
-+--------------------------+------------------+
-|                          | プレイヤー       |
-| claude (マネージャー)    +------------------+
-|                          | shell            |
-+--------------------------+------------------+
++---------------------+---------------------+
+| Claude Code (a)     | Claude Code (b)     |   上 7 : 下 3
+|                     |                     |
++---------------------+---------------------+
+| shell (a)           | shell (b)           |
++---------------------+---------------------+
 ```
 
-claude は作業中ずっと見続けるので全高、プレイヤーと shell は
-`dev peek`/`dev status` 越し・実行したら用済みの随時チェックなペインなので
-右列に同居させている。
+- 名前は `~/Projects`（無ければ `$HOME`）直下の git リポジトリのディレクトリ名。隠しディレクトリは除く。
+  `~/.zshrc.local` の `DEV_ROOTS`（`:` 区切り）で探す場所を変えられる。名前が複数に当たったらパスで指定する
+- 開いているプロジェクトを指定すると、新しく開かずにその列へ移動する。複数指定で一部だけ開いている場合は、
+  開いていないものだけで新しい束を作る
+- 束（tmux セッション）の名前は列のプロジェクト名を `+` でつないだもので、端末のタブ名になる
+- Claude Code は `claude --name <プロジェクト名>` で起動する（cross-session messaging の宛先になる）。
+  同じ名前の別プロジェクトは同時に開けない
+- 1 列を一時的に全画面にするのは tmux 標準の `prefix + z`。レイアウトを崩したら `dev kill` して開き直す
 
-- ペイン 2 のプレイヤーは既定で `codex`。`~/.zshrc.local` に
-  `export DEV_PLAYER=copilot` と書くと GitHub Copilot CLI に切り替わる
-  （会社支給機など Codex を使わない環境向け）
-- ペイン 3（shell）は素の状態で立ち上がる。git 操作など手動で叩きたい作業用で、
-  `dev send`/`dev peek`/`dev status` の対象にはならない。nvim もここから手動起動する
-  （専用ペインは廃止）
-- 別プロジェクトで `dev` すれば別セッション。同名ディレクトリは `-2` `-3`... で共存
-- レイアウトを壊したら `dev kill && dev` で作り直す（自動修復はしない）
+### 列の見出しと通知（hooks）
 
-### AI エージェント連携
+Claude Code の hooks から `dev hook` を呼び、列の見出しとステータスバーと通知を更新する。
 
-Claude Code からプレイヤーへの自動委譲（delegate スキル）は Claude 一本化で廃止した。
-以下は手動で使う場合の仕組み（`player` は実体が codex でも copilot でも自動で解決される別名）。
+| 状態 | きっかけ | 見出し | ステータスバー | 通知 |
+| --- | --- | --- | --- | --- |
+| 作業中 | プロンプト送信・ツール実行 | 青「作業中」 | 緑 ● | なし |
+| 入力待ち | 1 ターン終了（Stop） | 緑「入力待ち」 | 緑 ○ | 60 秒放置されたときだけ |
+| 承認待ち | 承認・質問のプロンプト | 橙「承認待ち」 | 橙 ● | あり |
+| 停止 | Claude Code が終わってシェルに戻った | 灰「停止」 | 灰 ● | なし |
 
-- 手動でも使える: `git diff | dev send player -` → `dev wait player` → `dev peek player`
-- 完了の待ち方は 2 通り。`dev status` は状態を一語返すだけ（ポーリング用）、
-  `dev wait` は報告が来るまでブロックする。`dev wait` は tmux の `wait-for` で
-  報告と同時に起きるため、待機中は tmux を一切叩かない
+通知の題名はプロジェクト名（どの列が呼んでいるか分かるように）。Ubuntu は `notify-send`、
+WSL は Windows の `powershell.exe` でトースト通知を出す。
 
-### 状態表示と通知（hooks）
+## プロジェクト間の連絡（dev board）
 
-3 つの CLI の hooks から `dev hook` を呼び、ステータスバーのドットと通知を自動で更新する。
-`dev report`（タスク完了の明示的な報告）とは別の状態として持つ。
+連絡の正本はプロジェクトごとの掲示板（ファイル）。cross-session messaging は起動中の相手への合図にだけ使う
+（揮発的で、起動していないセッションには届かないため）。
 
-| 状態 | きっかけ | 表示 | 通知 |
-| --- | --- | --- | --- |
-| 作業中 | プロンプト送信・ツール実行 | 緑 ● | なし |
-| 入力待ち | 1 ターン終了（Stop） | 緑 ○ | Claude が 60 秒放置されたときだけ |
-| 承認待ち | 承認・質問のプロンプト | 橙 ● | あり |
+```
+A（母艦）が API を変える
+  1. A の Claude Code が dev board post で A の掲示板に「何を・なぜ・誰に影響・移行期限」を書く
+  2. post が「A を関係先に宣言していて起動中のセッション」を合図先として出す
+  3. A の Claude Code は合図先にだけ SendMessage で「A の掲示板を見て」と一言送る
+  4. 起動中の B はすぐ dev board unread で読む。未起動の C は次にセッションを開いたとき未読として渡される
+```
 
-- 設定の正本: `agents/claude/hooks.json`（install が `~/.claude/settings.json` の `hooks` キーを丸ごと置き換える。
-  手で足した hook は消えるので、足すときはこのファイルへ）、`agents/codex/hooks.json`、
-  `agents/copilot/hooks/dev.json`（この 2 つはリンク）
-- Codex は hooks を初めて読み込んだときと、hooks.json を変えたあとに、Codex 内の `/hooks` で信頼の承認が要る
-- Copilot / Codex は起動時に hooks を読むため、変更後は CLI を起動し直す
-- デスクトップ通知: Ubuntu は `notify-send`、WSL は Windows の `powershell.exe` でトースト通知
+- 受け手側が `dev board relate <相手>` で関係を宣言する（発信側は依存先を知らなくてよい）。逆向きの依頼も同じ仕組み
+- 置き場所: `~/.local/share/dev/`（`board/<名前>.md`・`relations/<名前>`・`read/<名前>/`）。マシンごと、コミットしない
+- 未読はセッション開始時の hook（`dev board session-start`）が Claude Code に渡す。未読がなければ何も出さない
+- 関係先のリポジトリは、Claude Code を起動するときに `--add-dir` で読めるようにし、`--settings` の deny で書き込みを止める
+  （宣言を変えたら、その列の Claude Code を起動し直すと反映される）
+- `dev a b c` で一緒に開いたのに関係が未宣言の組があると、tmux のメッセージで知らせる（自動では宣言しない）
+- シェルや hook から cross-session messaging を送る公式の手段が無いため、合図は Claude Code 自身が送る（指示は `agents/AGENTS.md`）
+
+## 完了の定義と自動検出
+
+完了の定義（`agents/AGENTS.md`）: 宣言した検証コマンドがすべて通る ＋ `reviewer` サブエージェントのレビューで
+重大な指摘が無い ＋ 宣言したパスを変えたら対応するドキュメントも更新済み。
+
+各プロジェクトは `dev init` が置く AGENTS.md の「検証と完了」節に宣言を書く（無ければ該当の検査をしない）。
+
+```markdown
+- verify: `npm test`
+- verify: `npm run lint`
+- docs: `src/cli/*` -> `README.md`
+- edit-check: `npx prettier --check {file}`
+```
+
+| 段階 | 仕組み（`dev check`） | 見るもの |
+| --- | --- | --- |
+| 編集した直後 | PostToolUse `edited` | `edit-check` の宣言（format / lint） |
+| 検証を実行した直後 | PostToolUse `bash-done` | 宣言どおりの検証コマンドが成功したら、その時点の差分を「検証済み」として記録 |
+| ターンの終わり | Stop `stop` | 未コミットの差分について ① 最後の変更以降に検証が成功していない ② ソースを変えたのにテストが変わっていない ③ 宣言したパスを変えたのにドキュメントが変わっていない |
+| 完了するとき | `reviewer` サブエージェント | テスト・受け入れ試験・ドキュメント・セキュリティのチェックリスト |
+| コミットの前 | 共通の pre-commit | 秘密情報らしき文字列（`scripts/secret-scan.sh`） |
+
+- ターンの終わりの指摘は、同じ変更のまとまり（差分の指紋）につき 1 回だけ。Claude が不要と判断して終えれば先へ進む
+- ① ② は検証コマンドを宣言したプロジェクトだけ。② のテストとソースの見分け方は粗い既定値（`scripts/check.sh` の
+  `DEFAULT_TESTS` / `DEFAULT_SOURCES`）で、`- tests:` `- sources:` で上書きできる
+- 検証コマンドは宣言どおりの形（末尾の `2>&1` だけ可）で実行したときだけ数える。パイプを付けると失敗が隠れるため
+- hook は LLM を呼ばない。判定の状態は `~/.local/state/dev/check/` に置く
+
+## 権限の方針
+
+承認は「戻せない操作」に絞り、安全なコマンドは既定で許可する（4 列並べるとボトルネックは人の承認待ちになるため）。
+
+| 区分 | 対象 | 仕組み |
+| --- | --- | --- |
+| 許可 | 宣言した検証コマンド、git の読み取り系、作業ブランチでの add / commit、`dev board` | `permissions.json` の allow、検証コマンドは `bash-guard` が allow を返す |
+| 確認 | push、main・master（`DEV_PROTECTED_BRANCHES` で追加）での commit / merge / rebase、ブランチ削除 | `bash-guard` が ask を返す（ブランチはコマンドの文字列では判定できないため hook で見る） |
+| 拒否 | force push、`reset --hard`、`filter-branch` / `filter-repo` | `permissions.json` の deny と `bash-guard` の deny |
+| 指示 | 本番環境・課金・認証情報に関わる操作 | コマンドの形がプロジェクトごとに違うため `agents/AGENTS.md` で扱い、具体的な deny は各プロジェクトのローカル設定に書く |
+
+権限ルールと hook はコマンドの文字列で判定するため、書き方を変えればすり抜けられる（セキュリティ境界ではない）。
+事故を防ぐ網として使い、最後の砦は承認と git の履歴である。install は手で足した権限ルールを消さない。
+
+## サブエージェント
+
+| 名前 | 目的 | 制約 |
+| --- | --- | --- |
+| `reviewer` | 実装とは別の文脈でレビューする（正しさ・テスト・受け入れ試験・ドキュメント・セキュリティ・保守性） | 編集ツールなし。Bash は git の読み取り系と読み取りコマンド・検証コマンドだけ（`dev check reviewer-bash`）。`opus` |
+| `researcher` | 公式ドキュメント・一次情報を出典付きで調べる | 編集ツール・Bash なし。`haiku` |
+
+定義は `agents/claude/agents/`（install が `~/.claude/agents/` に 1 ファイルずつリンク）。agent teams は常用しない
+（実験的機能で枠を消費する。大きな調査のときだけ `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1` で起動する。分割ペイン表示は使わない）。
+
+## 運用
+
+### 計測の見方
+
+```bash
+dev stats        # 直近 30 日の承認待ちの回数（プロジェクト別）と、上限に達した日時
+dev stats 7      # 直近 7 日
+```
+
+- 承認待ちは Notification hook、上限到達は StopFailure（`rate_limit`）hook が `~/.local/state/dev/metrics.tsv` に記録する
+- 「枠（Pro の利用量）の上限に達した」こと自体を直接示す hook は無い。`rate_limit` で取れないときは、
+  上限の表示が出た日時を `printf '%s\t%s\t%s\trate_limit\n' "$(date +%s)" "$(date '+%F %T')" <プロジェクト名> >> ~/.local/state/dev/metrics.tsv` で手で足す
+- 承認待ちが多いプロジェクトは、許可してよい操作が承認に回っていないかを見直す（検証コマンドの宣言漏れが多い）
+
+### 月次の見直し（学んだことの引き上げ）
+
+月に 1 回、次を行う（自動化はしない）。
+
+1. `dev memories` で各プロジェクトの Auto memory の場所を一覧する
+2. 中身と、繰り返し直したこと（コミット履歴・`dev stats`）を読み、複数のプロジェクトに共通する注意を探す
+3. 共通のものは `agents/AGENTS.md` に一文で足すか、user スコープのスキルにする。AGENTS.md は全セッションで毎回読まれるため、
+   足したら同じだけ削れるところを探し、行数を増やしすぎない（2026-12 の圧縮時で 88 行）
+
+### 枠を超えたとき
+
+Claude の Settings > Usage で使用量クレジットを有効にし、月の支出上限を低めに設定する（Claude Code にも適用される）。
+枠が残っているのにクレジットから請求され、ログアウトと再ログインで直ったという報告があるため、請求は月に一度確認する。
+dotfiles には API キーも、API キーで起動する仕組みも入れない。
+
+### 旧構成（Codex / Copilot への委譲）に戻す
+
+撤去前の状態はタグ `pre-claude-only` にある。
+
+```bash
+git log --oneline pre-claude-only..main   # 撤去以降の変更を確認
+git switch -c restore pre-claude-only      # 旧構成を別ブランチで取り出す
+./scripts/install.sh                       # 旧構成のリンク・hooks を張り直す
+```
+
+Codex / Copilot の CLI 本体と `~/.codex/config.toml` は撤去でも消していないので、そのまま使える。
+
+### 秘密情報の確認
+
+- コミット時: 共通の pre-commit（`git/hooks/pre-commit` → `scripts/secret-scan.sh`）が追加行を検査して止める。
+  誤検知は行内に `secret-scan: allow` と書く。dotfiles 自身は `.githooks/pre-commit` から同じ検査を呼ぶ
+- 公開前・定期的に: リポジトリ全体を検査する
+
+  ```bash
+  git grep -nIE 'BEGIN [A-Z ]*PRIVATE KEY|AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{36}|sk-ant-|xox[abprs]-'
+  git grep -nI -e '<勤務先の名前>' -e '<社内ホスト名>'   # 勤務先固有の情報（伏せ字は自分で埋める）
+  ```
+
+- 勤務先の名前・社内ホスト名・社内パス・勤務先固有の MCP 設定は dotfiles に入れない
+  （`~/.zshrc.local`、`claude mcp add --scope local`、各 WSL の中に置く）
+- 共通の pre-commit は `core.hooksPath` を全体設定にするため、各リポジトリの `.git/hooks` は動かなくなる。
+  `git/hooks/_forward` が同名の hook を引き継いで動かす。リポジトリ自身が `core.hooksPath` を設定している場合
+  （husky など）はそちらが優先され、共通の検査は動かない
+
+### hook が自動で実行するもの
+
+| hook | 実行するもの | 依存 |
+| --- | --- | --- |
+| SessionStart | `dev board session-start` | bash, git |
+| UserPromptSubmit / PostToolUse / Stop / Notification / StopFailure | `dev hook ...`（列の状態・通知・計測） | tmux, notify-send または powershell.exe |
+| PreToolUse(Bash) / PostToolUse / Stop | `dev check ...` と、プロジェクトが宣言した `edit-check` のコマンド | bash, git, jq, sha1sum |
+| git pre-commit（全リポジトリ） | `scripts/secret-scan.sh` と各リポジトリ自身の hook | bash, git, grep |
+
+外部ツールの自動インストールはしない。
 
 ## AI エージェント設定
 
@@ -105,53 +232,45 @@ Claude Code からプレイヤーへの自動委譲（delegate スキル）は C
 | 配置先 | 実体 | 備考 |
 | --- | --- | --- |
 | `~/.claude/CLAUDE.md` | `agents/AGENTS.md` | シンボリックリンク |
-| `~/.codex/AGENTS.md` | `agents/AGENTS.md` | シンボリックリンク |
-| `~/.copilot/copilot-instructions.md` | `agents/AGENTS.md` | シンボリックリンク（Copilot CLI のユーザー単位の指示） |
-| `~/.gemini/GEMINI.md` | `agents/AGENTS.md` | シンボリックリンク |
+| `~/.claude/agents/reviewer.md` / `researcher.md` | `agents/claude/agents/` | シンボリックリンク（1 ファイルずつ。手で置いた定義は残る） |
 | `~/.claude/plugins-optional.md` | `agents/claude/plugins-optional.md` | プロジェクトごとに入れる拡張の候補一覧（作業が当てはまると Claude が導入を提案する） |
-| `~/.codex/config.toml` | `agents/codex/config.toml` | **コピー**（project trust 等のローカル状態を保持するため。テンプレート変更は手動反映） |
-| `~/.codex/hooks.json` | `agents/codex/hooks.json` | シンボリックリンク（状態表示の hooks） |
-| `~/.copilot/hooks/dev.json` | `agents/copilot/hooks/dev.json` | シンボリックリンク（同上） |
+| `~/.config/git/hooks` | `git/hooks` | シンボリックリンク（`~/.gitconfig` の `core.hooksPath`） |
 | `~/.claude/settings.json` の `hooks` | `agents/claude/hooks.json` | **キー単位で置き換え**（他の設定は触らない） |
-| `~/.claude/settings.json` の `permissions.allow` | `agents/claude/permissions.json` | **追記と削除のみ**（`allow` を足し `remove` を消す。手で足したルールは残る） |
+| `~/.claude/settings.json` の `permissions` | `agents/claude/permissions.json` | **追記と削除のみ**（`allow` / `ask` / `deny` を足し、`remove` を allow から消す。手で足したルールは残る） |
 | Claude Code プラグイン（user スコープ） | `agents/claude/plugins.txt` | **未導入のものだけ導入**（`claude plugin install`。一覧から消しても自動では外さず、doctor が警告する） |
 
 リンク先に実ファイル・実ディレクトリがあると、install は `<名前>.bak.<日時>` に退避してからリンクを張る
 （既存のシンボリックリンクはそのまま張り替える）。退避したものは doctor が知らせるので、中身を確かめて不要なら消す。
 
-正本 `agents/AGENTS.md` を編集すれば 4 ツール（Claude Code / Codex / Copilot CLI / Gemini）に即時反映される。
-プロジェクトの AGENTS.md には共通ルールを入れない（各ツールがグローバル設定と結合して読むため、入れると二重になる）。
+撤去した旧構成のリンク（`~/.codex/AGENTS.md`、`~/.copilot/copilot-instructions.md`、`~/.gemini/GEMINI.md` など）は
+install がリンクのときだけ消す（`scripts/lib.sh` の `LEGACY_PATHS`）。CLI 本体や実ファイルの設定は消さない。
 
-`~/.codex/config.toml` はコピーのため、既にあるマシンにはテンプレートの変更がそのままでは入らない。
-後から足した設定は install.sh が個別に補う（現在は `[tui] alternate_screen`）。テンプレートに設定を
-足したときは、install.sh の同じ箇所にも補う処理を足すこと。
+プロジェクトの AGENTS.md には共通ルールを入れない（Claude Code がグローバル設定と結合して読むため、入れると二重になる）。
 
 ### プロジェクト（dev init が配置）
 
 | 配置物 | 実体 |
 | --- | --- |
-| `AGENTS.md` | プロジェクト固有ルールの正本（編集はここへ）。共通ルールは含まない |
-| `CLAUDE.md` | `AGENTS.md` へのリンク（Claude Code 用。Codex/Copilot は AGENTS.md を直接読む） |
-| `AGENT_HANDOFF_LOG.md` | エージェント間の引き継ぎログ（`--force` でも上書きされない） |
+| `AGENTS.md` | プロジェクト固有ルールと検証の宣言の正本（編集はここへ）。共通ルールは含まない |
+| `CLAUDE.md` | `AGENTS.md` へのリンク（Claude Code が読む名前） |
 
-すべて `.gitignore` に自動追記される（個人設定のためコミットしない）。`dev clean` で完全に元へ戻る。
+どちらも `.gitignore` に自動追記される（個人設定のためコミットしない）。`dev clean` で元へ戻る。
 
-設定ファイルは正本から再生成できるが、引き継ぎログは作業の記録そのもので復元できない。
-そのため `dev init --force` は `AGENTS.md` を最新化してもログには触らない（消したいときは
-`dev clean` を使う）。
+`dev init --force` が最新化するのは `AGENTS.md` の説明部分（最初の `##` より前）で、書き込んだ各節は残る。
+テンプレートに新しく増えた節（例: 検証と完了）は末尾に足される。共通ルールを前に結合していた旧形式の
+`AGENTS.md` も、同じ操作で固有ルールだけに移行される。固有ルールの見出し
+（`# プロジェクト固有の AI エージェントルール`）が無いファイルは上書きしない。
 
-`dev init --force` が最新化するのは `AGENTS.md` の説明部分（最初の `##` より前）だけで、書き込んだ各節は残る。
-共通ルールを前に結合していた旧形式の `AGENTS.md` も、同じ操作で固有ルールだけに移行される。
-固有ルールの見出し（`# プロジェクト固有の AI エージェントルール`）が無いファイルは上書きしない。
+廃止した `AGENT_HANDOFF_LOG.md`（旧作業ログ）は作らなくなった。既存のものは消さず、`dev doctor` が
+未完了（pending / in_progress）の項目を一覧にする。掲示板へ移すかどうかは手で決め、移したら手で消す。
 
 ## マシン固有設定（Git 管理外）
 
 | ファイル | 用途 |
 | --- | --- |
-| `~/.zshrc.local` | gcloud SDK、仕事用の環境変数、追加 PATH など（zshrc 末尾で source）。`export DEV_PLAYER=copilot` もここ |
+| `~/.zshrc.local` | gcloud SDK、仕事用の環境変数、追加 PATH など（zshrc 末尾で source）。`DEV_ROOTS`・`DEV_PROTECTED_BRANCHES` もここ |
 | `~/.bashrc.local` | 同上の bash 版（bash に落ちたとき用） |
 | `~/.gitconfig.local` | user.name / user.email など |
-| `~/.codex/config.toml` | Codex の project trust 等（コピー配置なので直接編集してよい） |
 
 ### Windows Terminal（WSL では install が自動で設定）
 
@@ -271,18 +390,22 @@ Windows 側のコピーを直接直しても、次の install で上書きされ
 
 ```
 dotfiles/
-├── bin/dev              # 唯一のユーザーコマンド
+├── bin/dev              # 唯一のユーザーコマンド（束と列・hook の状態表示・計測）
 ├── scripts/
-│   ├── lib.sh           # リンク対応表（install/uninstall/doctor で共有）
+│   ├── lib.sh           # リンク対応表とプロジェクトの探索・宣言の読み取り（各スクリプトで共有）
+│   ├── board.sh         # dev board（プロジェクト間の掲示板）
+│   ├── check.sh         # dev check（hooks から呼ぶ機械的な判定）
+│   ├── secret-scan.sh   # コミット時の秘密情報の検査
+│   ├── test.sh          # tests/*_test.sh をまとめて実行（CI と手元）
 │   ├── install.sh / uninstall.sh / doctor.sh
 │   ├── init.sh / clean.sh          # dev init / dev clean の実体
 │   ├── lint.sh          # シェル（構文 + shellcheck）・JSON・TOML の検査（hook と pre-commit から呼ぶ）
 │   └── wt-settings.py   # WSL で Windows Terminal の設定を足す（install から呼ぶ）
 ├── agents/
 │   ├── AGENTS.md        # グローバル AI 指示の単一正本
-│   ├── codex/config.toml / hooks.json
-│   ├── copilot/hooks/dev.json
 │   ├── claude/hooks.json           # ~/.claude/settings.json の hooks の正本
+│   ├── claude/permissions.json     # 同 permissions に足すルール
+│   ├── claude/agents/              # サブエージェント（reviewer / researcher）
 │   ├── claude/plugins.txt          # user スコープで入れる Claude Code プラグインの一覧
 │   ├── claude/plugins-optional.md  # プロジェクトごとに入れる拡張の候補一覧
 │   └── templates/       # dev init 用テンプレート
@@ -290,15 +413,17 @@ dotfiles/
 ├── zsh/zshrc            # メインシェル設定 + starship.toml（プロンプト）
 ├── bash/bashrc          # フォールバック用の薄い bash 設定
 ├── tmux/tmux.conf       # + tmux.wsl.conf / tmux.ubuntu.conf（クリップボード差分）
-│   ├── dotbar-right.sh  # ステータスバー右側（エージェント稼働・負荷・メモリ・日時）
+│   ├── dotbar-right.sh  # ステータスバー右側（列ごとの状態・負荷・メモリ・日時）
 │   ├── pane-info.sh     # ペイン上端の作業ディレクトリと git ブランチ
 │   └── pick.sh          # prefix + y / u の実体（画面の行・URL を fzf で拾う。試用中）
-├── git/gitconfig
+├── git/gitconfig        # + hooks/（全リポジトリ共通の pre-commit と、各リポジトリの hook への引き継ぎ）
+├── tests/               # 振る舞いのテスト（bash のみ。使い捨ての HOME・tmux サーバーで動かす）
+├── .github/workflows/ci.yml  # push・PR ごとに lint・テスト・install --dry-run
 ├── nvim/                # LazyVim ベース
 ├── xremap/              # Ubuntu Desktop のキーリマップ（config.yml + ユーザーユニット）
 ├── windows/autohotkey/  # Windows のキーリマップ（EmacsStyle.ahk + スタートアップ登録用 ps1）
 ├── .claude/             # このリポジトリ限定の Claude Code 設定（Claude の編集直後に scripts/lint.sh を呼ぶ hook）
-├── .githooks/pre-commit # コミット時に scripts/lint.sh で検査（Codex / Copilot の編集も拾う。install が有効化）
+├── .githooks/pre-commit # コミット時に秘密情報と scripts/lint.sh で検査（手での編集も拾う。install が有効化）
 └── .shellcheckrc        # shellcheck の除外設定（lint.sh / 手動実行で共通）
 ```
 
@@ -308,11 +433,11 @@ install・uninstall・doctor・README が食い違わないよう、次をまと
 
 - **ホームに置くファイル**: `scripts/lib.sh` の `LINKS` に1行足す（install がリンクし、uninstall が外し、doctor が確かめる。3スクリプト側は触らない）
 - **新しいコマンドへの依存**: `install.sh` に導入処理、`doctor.sh` に `check_cmd` を足す
-- **リンクではなくコピーやマージで置くもの**（`~/.codex/config.toml`、`~/.claude/settings.json` の一部）: install の個別処理に足す。既にあるマシンには自動で入らないので、補う処理も足す
+- **リンクではなくマージで置くもの**（`~/.claude/settings.json` の一部）: install の個別処理に足す。既にあるマシンには自動で入らないので、補う処理も足す
 - **Claude Code プラグイン**: 全環境共通なら `agents/claude/plugins.txt` に1行、プロジェクトごとの候補なら `agents/claude/plugins-optional.md` の表に1行足す
 - **やめたリンクやコマンド**: `LINKS` から `LEGACY_PATHS` へ移す（install が掃除し、doctor が残りを知らせる）
 - **README**: 「グローバル（install が配置）」の表と「ファイル構成」を直す
-- **確かめ方**: `./scripts/install.sh --dry-run` と `dev doctor`。シェル・JSON・TOML は `scripts/lint.sh <file>...` で検査できる（Claude の編集直後は hook が、コミット時は pre-commit が自動で呼ぶ）
+- **確かめ方**: `./scripts/install.sh --dry-run`、`./scripts/test.sh`、`dev doctor`。シェル・JSON・TOML は `scripts/lint.sh <file>...` で検査できる（Claude の編集直後は hook が、コミット時は pre-commit が自動で呼ぶ）
 
 ## リファレンス
 
@@ -321,13 +446,12 @@ install・uninstall・doctor・README が食い違わないよう、次をまと
 ステータスバーは tmux-dotbar。左: セッション名。モード中はその表示に置き換わる
 （黄 PREFIX: prefix 押下中 / シアン COPY: コピーモード / 赤 SYNC: `prefix + C-s` の同期入力中）。
 中央: ウィンドウ名（ズーム中のウィンドウにはアイコン）、右: `tmux/dotbar-right.sh` が生成する情報バー
-（dev エージェント稼働・負荷・メモリ使用率・日時。15 秒間隔で更新）。
+（列ごとの Claude Code の状態・負荷・メモリ使用率・日時。15 秒間隔で更新）。
 負荷はコア数あたりの割合、メモリは使用率を横棒で示し、80% 以上で棒が赤になる。
-ペイン上端には番号（アクティブは青）・タイトル・作業ディレクトリ・git ブランチ
+ペイン上端には番号（アクティブは青）・プロジェクト名と状態（dev の列）またはタイトル・作業ディレクトリ・git ブランチ
 （黄 `*` は未コミットの変更あり）を出す（`tmux/pane-info.sh`）。
 ペインの枠は通常は青（アクティブ）で、コピーモード中はシアン、同期入力中は全ペインが赤になる。
-エージェントのドットは、緑 ● 作業中 / 緑 ○ 入力待ち / 橙 ● 承認待ち / 黄 ● 完了報告あり /
-赤 ● 停止報告あり / 灰 ● シェルに戻った（hooks による状態は「状態表示と通知」参照）。
+列のドットは、緑 ● 作業中 / 緑 ○ 入力待ち / 橙 ● 承認待ち / 灰 ● シェルに戻った（「列の見出しと通知」参照）。
 
 | キー | 動作 |
 | --- | --- |
@@ -335,7 +459,8 @@ install・uninstall・doctor・README が食い違わないよう、次をまと
 | prefix + `\|` / `-` | 水平 / 垂直分割 |
 | prefix + `H/J/K/L` | ペインリサイズ |
 | prefix + `z` | ペインズーム（狭い画面で単独表示） |
-| prefix + `y` | 画面の行を fzf で拾う（**試用中**。Enter で shell ペインへ入力 / `Ctrl-Y` でコピーのみ / `Tab` で複数選択） |
+| prefix + `C` | dev の列（Claude Code と shell）をまとめて閉じる（確認あり） |
+| prefix + `y` | 画面の行を fzf で拾う（**試用中**。Enter で同じ列の shell ペインへ入力 / `Ctrl-Y` でコピーのみ / `Tab` で複数選択） |
 | prefix + `u` | 画面の URL を fzf で拾う（**試用中**。Enter でブラウザを開く / `Ctrl-Y` でコピーのみ。WSL は explorer.exe 経由） |
 | prefix + `s` | セッション/ウィンドウツリー |
 | prefix + `r` | 設定再読み込み |
@@ -400,18 +525,18 @@ mkcd / extract / path
   「実行形式エラー」）: WSL interop が消えている。systemd が動く別のディストリが起動すると、
   全ディストリで消える（カーネル共有のため）。そのディストリで `./scripts/install.sh` を一度実行すると
   `/etc/binfmt.d/WSLInterop.conf` が置かれて再発しなくなる。その場しのぎは PowerShell で `wsl --shutdown`
-- **`dev send` が「シェルに戻っています」と言う**: 対象ペインで CLI（codex/copilot 等）を起動し直す
-- **`dev send` が「画面が変化していません」と警告する**: Enter が TUI に届かず、指示が
-  入力欄に残ったままの可能性がある（`dev send` は自動で1回だけ Enter を再送している）。
-  `dev peek` で入力欄を確認する。TUI が重いときに起きやすい
+- **列の見出しが「停止」のまま**: その列の上のペインで `claude --name <プロジェクト名>` を起動し直す
+- **ターンの終わりに毎回同じ指摘が出る**: 変更が続いている間は、変更のたびに 1 回出る。検証コマンドの宣言が
+  実際の実行の形と合っているか（パイプを付けていないか）を確かめる
 
 ### 旧コマンドからの移行表
 
 | 旧 | 新 |
 | --- | --- |
-| `ta` / `tan` / `tacc` | `dev` |
+| `ta` / `tan` / `tacc` / `dev up <path>` | `dev` / `dev <名前\|パス>` |
 | `tl` | `dev ls` |
 | `tk` | `dev kill` |
 | `treset` | `tmux kill-server` |
 | `aidev init` / `aidev clean` | `dev init` / `dev clean` |
+| `dev send/peek/status/wait/report`（委譲） | 廃止（Claude 一本化。戻し方は「運用」） |
 | `dotfiles install/uninstall/doctor` | `dev install/uninstall/doctor` |
