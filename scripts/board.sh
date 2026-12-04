@@ -55,7 +55,8 @@ related_of() {
 # 自分を関係先に宣言しているプロジェクト（合図の宛先の候補）
 subscribers_of() {
   [ -d "$RELATIONS_DIR" ] || return 0
-  grep -rlxF -- "$1" "$RELATIONS_DIR" 2>/dev/null | xargs -r -n1 basename
+  # grep -r の順序はファイルシステム次第なので並べ替えて固定する
+  grep -rlxF -- "$1" "$RELATIONS_DIR" 2>/dev/null | xargs -r -n1 basename | sort
 }
 
 # dev の列で Claude Code が動いているプロジェクト
