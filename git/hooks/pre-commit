@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# 全リポジトリ共通の pre-commit: 秘密情報の検査をしてから、リポジトリ自身の pre-commit に引き継ぐ。
+# リポジトリが自分で core.hooksPath を設定している場合（husky や dotfiles の .githooks 等）は、
+# git はそちらを使うためこの hook は動かない
+set -euo pipefail
+hooks_dir="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
+"$hooks_dir/../../scripts/secret-scan.sh"
+DEV_HOOK_NAME=pre-commit exec "$hooks_dir/_forward" "$@"

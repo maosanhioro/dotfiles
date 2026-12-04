@@ -6,6 +6,10 @@
 [init]
   defaultBranch = main
 
+# 全リポジトリ共通の hooks（秘密情報の検査）。各リポジトリの .git/hooks にも引き継ぐ（git/hooks/_forward）
+[core]
+  hooksPath = ~/.config/git/hooks
+
 [fetch]
   prune = true
 

@@ -1,4 +1,26 @@
 {
-  "allow": ["Edit(./**)"],
+  "allow": [
+    "Edit(./**)",
+    "Bash(git status *)",
+    "Bash(git diff *)",
+    "Bash(git log *)",
+    "Bash(git show *)",
+    "Bash(git branch --show-current)",
+    "Bash(git add *)",
+    "Bash(git commit *)",
+    "Bash(dev board *)",
+    "Bash(dev stats *)"
+  ],
+  "ask": [
+    "Bash(git push *)"
+  ],
+  "deny": [
+    "Bash(git push --force *)",
+    "Bash(git push -f *)",
+    "Bash(git push --force-with-lease *)",
+    "Bash(git reset --hard *)",
+    "Bash(git filter-branch *)",
+    "Bash(git filter-repo *)"
+  ],
   "remove": ["Edit(*)", "Write(*)", "Read(*)", "Write(./**)"]
 }

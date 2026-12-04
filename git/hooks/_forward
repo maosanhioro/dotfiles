@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# 全リポジトリ共通の hooks（~/.gitconfig の core.hooksPath）を置くと、git は各リポジトリの
+# .git/hooks を読まなくなる。プロジェクト側の既存の hooks を壊さないよう、同名の hook があれば引き継ぐ。
+# この hook 名のファイルはすべてこのスクリプトへのリンク（pre-commit だけは検査を足した別ファイル）
+set -euo pipefail
+# pre-commit のように検査を足した hook からは、引き継ぐ hook 名を環境変数で受け取る
+name="${DEV_HOOK_NAME:-$(basename "$0")}"
+own="$(git rev-parse --git-common-dir)/hooks/$name"
+[ -x "$own" ] || exit 0
+exec "$own" "$@"

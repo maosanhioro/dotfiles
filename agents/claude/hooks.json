@@ -1,12 +1,36 @@
 {
+  "SessionStart": [
+    { "hooks": [{ "type": "command", "command": "$HOME/.local/bin/dev board session-start", "timeout": 10 }] }
+  ],
   "UserPromptSubmit": [
     { "hooks": [{ "type": "command", "command": "$HOME/.local/bin/dev hook working", "timeout": 5 }] }
   ],
+  "PreToolUse": [
+    {
+      "matcher": "Bash",
+      "hooks": [{ "type": "command", "command": "$HOME/.local/bin/dev check bash-guard", "timeout": 10 }]
+    }
+  ],
   "PostToolUse": [
-    { "hooks": [{ "type": "command", "command": "$HOME/.local/bin/dev hook working", "timeout": 5 }] }
+    { "hooks": [{ "type": "command", "command": "$HOME/.local/bin/dev hook working", "timeout": 5 }] },
+    {
+      "matcher": "Bash",
+      "hooks": [{ "type": "command", "command": "$HOME/.local/bin/dev check bash-done", "timeout": 30 }]
+    },
+    {
+      "matcher": "Edit|Write|MultiEdit",
+      "hooks": [{ "type": "command", "command": "$HOME/.local/bin/dev check edited", "timeout": 90 }]
+    }
   ],
   "Stop": [
-    { "hooks": [{ "type": "command", "command": "$HOME/.local/bin/dev hook idle", "timeout": 5 }] }
+    { "hooks": [{ "type": "command", "command": "$HOME/.local/bin/dev hook idle", "timeout": 5 }] },
+    { "hooks": [{ "type": "command", "command": "$HOME/.local/bin/dev check stop", "timeout": 30 }] }
+  ],
+  "StopFailure": [
+    {
+      "matcher": "rate_limit",
+      "hooks": [{ "type": "command", "command": "$HOME/.local/bin/dev hook ratelimit --notify", "timeout": 5 }]
+    }
   ],
   "Notification": [
     {

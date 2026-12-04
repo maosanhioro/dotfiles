@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # コミットに含まれるファイルを scripts/lint.sh で検査し、問題があればコミットを止める。
-# Claude の編集直後の検査（.claude/hooks/）は Codex / Copilot の編集を拾えないため、
-# 誰が編集してもコミット時に必ず通るここで受け止める。
+# 編集直後の検査（.claude/hooks/）は手での編集を拾えないため、誰が編集してもコミット時に
+# 必ず通るここで受け止める。このリポジトリは core.hooksPath を自分で持つため、全リポジトリ共通の
+# hooks（git/hooks）の代わりにここで秘密情報も検査する。
 # 有効化: install が git config core.hooksPath .githooks を設定する。一時的に飛ばすなら git commit --no-verify
 set -euo pipefail
 
 repo_dir="$(git rev-parse --show-toplevel)"
+"$repo_dir/scripts/secret-scan.sh"
 
 # 追加・変更されたファイルだけ。作業ツリー上の内容を検査する（部分ステージは考慮しない）
 mapfile -t files < <(git diff --cached --name-only --diff-filter=ACMR)
