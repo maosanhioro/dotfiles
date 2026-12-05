@@ -16,6 +16,9 @@ set -euo pipefail
 
 # 保護対象のブランチ。~/.zshrc.local の DEV_PROTECTED_BRANCHES（空白区切り）で足せる
 PROTECTED_BRANCHES="main master ${DEV_PROTECTED_BRANCHES:-}"
+# 1 なら保護対象のブランチへの push を拒否する（既定は確認のみ）。auto モードでは確認が人に届かないため、
+# 共有リポジトリを扱う環境（会社の WSL など）でだけ ~/.zshrc.local で有効にする
+DENY_PROTECTED_PUSH="${DEV_DENY_PROTECTED_PUSH:-0}"
 # ソースとテストの見分け方（粗い既定値。プロジェクトの "- sources:" "- tests:" で上書きできる）
 DEFAULT_SOURCES='\.(sh|bash|zsh|py|js|mjs|cjs|ts|tsx|jsx|go|rs|rb|php|java|kt|swift|c|h|cc|cpp|hpp|cs|lua|dart|vue|svelte)$'
 DEFAULT_TESTS='(^|/)(tests?|spec|__tests__)/|[._-](test|spec)\.[^/]+$|(^|/)test_[^/]+$'
@@ -53,6 +56,35 @@ is_verify_command() {
   return 1
 }
 
+# push の宛先に保護対象のブランチがあれば、その名前を出して 0 を返す。
+# 宛先を書かない push は、今のブランチの上流（無ければ今のブランチ名）に送るものとみなす（push.default の既定に合わせた近似）
+protected_push_target() {
+  local root="$1" command="$2" args=() positional=() arg ref upstream
+  read -ra args <<<"$(sed -E 's/.*\bgit\b.*\bpush\b//; s/[;&|].*//' <<<"$command")"
+  for arg in "${args[@]}"; do
+    case "$arg" in
+      --all | --mirror | --branches) echo "全ブランチ"; return 0 ;;
+      -*) ;;
+      *) positional+=("$arg") ;;
+    esac
+  done
+  if [ "${#positional[@]}" -ge 2 ]; then
+    for ref in "${positional[@]:1}"; do
+      ref="${ref#+}"
+      ref="${ref##*:}"
+      [ "$ref" = HEAD ] && ref="$(git -C "$root" branch --show-current 2>/dev/null || true)"
+      ref="${ref#refs/heads/}"
+      is_protected "$ref" && { echo "$ref"; return 0; }
+    done
+    return 1
+  fi
+  upstream="$(git -C "$root" rev-parse --abbrev-ref --symbolic-full-name '@{upstream}' 2>/dev/null || true)"
+  ref="${upstream#*/}"
+  [ -n "$ref" ] || ref="$(git -C "$root" branch --show-current 2>/dev/null || true)"
+  [ -n "$ref" ] && is_protected "$ref" && { echo "$ref"; return 0; }
+  return 1
+}
+
 is_protected() {
   local branch="$1" protected
   for protected in $PROTECTED_BRANCHES; do
@@ -84,6 +116,12 @@ cmd_bash_guard() {
   # 承認は人がするもの。Claude が自分で承認すると、他人の宣言を有効にできてしまう
   if grep -qE '((^|[;&|(])[[:space:]]*|/)dev[[:space:]]+trust\b|\btrust_project\b|share/dev/trust' <<<"$command"; then
     decide deny "宣言の承認（dev trust）はユーザーが自分で実行します（! dev trust）。Claude は実行・変更しません"
+  fi
+  if [ "$DENY_PROTECTED_PUSH" = 1 ] && grep -qE '\bgit\b.*\bpush\b' <<<"$command"; then
+    local target
+    if target="$(protected_push_target "$root" "$command")"; then
+      decide deny "保護対象のブランチ（${target}）への push はこの環境では禁止しています（DEV_DENY_PROTECTED_PUSH=1）。作業ブランチに push して PR を作るか、ユーザーが手で実行します"
+    fi
   fi
   if grep -qE '\bgit\b.*\bpush\b' <<<"$command"; then
     decide ask "push は確認してから実行します"

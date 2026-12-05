@@ -115,6 +115,16 @@ assert_empty "引用符の中の文字列（grep のパターン）には反応�
 assert_empty "別コマンドの引数に渡した文章には反応しない" "$(run_check bash-guard "$work" "claude -p 'run git push --force origin main'")"
 assert_empty "ヒアドキュメントの本文には反応しない" "$(run_check bash-guard "$work" "$(printf 'cat > notes.md <<%sEOF%s\ngit reset --hard は使わない\nEOF\necho done' "'" "'")")"
 assert_eq "ヒアドキュメントの後ろのコマンドは判定する" "$(decision "$(run_check bash-guard "$work" "$(printf 'cat > a <<EOF\nx\nEOF\ngit reset --hard')")")" deny
+assert_eq "既定では main への push も確認だけ" "$(decision "$(run_check bash-guard "$work" 'git push origin main')")" ask
+export DEV_DENY_PROTECTED_PUSH=1
+assert_eq "有効にすると main への push を拒否" "$(decision "$(run_check bash-guard "$work" 'git push origin main')")" deny
+assert_eq "HEAD:main のような refspec も拒否" "$(decision "$(run_check bash-guard "$work" 'git push origin HEAD:main')")" deny
+assert_eq "refs/heads/master も拒否" "$(decision "$(run_check bash-guard "$work" 'git push -u origin work:refs/heads/master')")" deny
+assert_eq "--all は拒否" "$(decision "$(run_check bash-guard "$work" 'git push --all origin')")" deny
+assert_eq "宛先を書かなければ今のブランチ（main）とみなして拒否" "$(decision "$(run_check bash-guard "$main" 'git push')")" deny
+assert_eq "作業ブランチへの push は確認のまま" "$(decision "$(run_check bash-guard "$work" 'git push -u origin work')")" ask
+assert_eq "宛先を書かない作業ブランチからの push は確認のまま" "$(decision "$(run_check bash-guard "$work" 'git push')")" ask
+unset DEV_DENY_PROTECTED_PUSH
 assert_eq "引用符の外の force push は拒否のまま" "$(decision "$(run_check bash-guard "$work" 'git push -f origin "work"')")" deny
 teardown_sandbox
 

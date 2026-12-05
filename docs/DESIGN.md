@@ -150,3 +150,11 @@
 - Claude Code 2.1.337 は `Write(...)` の deny を「当たらない。Edit を使え」と起動時に警告する（Edit のルールが Write を
   含むファイル編集のツール全部に効くため）。関係先の deny と承認の記録の deny を Edit だけにし、各マシンの
   settings.json に入った Write のルールは install の `remove`（allow と deny の両方から消す）で取り除く
+
+### 保護ブランチへの push の拒否を環境ごとに有効にする（2026-12-05）
+
+- 先に見送った「保護ブランチへの push の deny」を、既定は無効・`DEV_DENY_PROTECTED_PUSH=1` の環境でだけ有効にする形で
+  入れた（ユーザー判断）。見送った理由（個人のリポジトリは main へ直接 push する）は、個人環境で無効のままなら当たらない。
+  会社の WSL のように共有リポジトリを扱う環境で、auto モードでも事故を確実に止めるため
+- 宛先は refspec（`HEAD:main`・`work:refs/heads/main`・`:main` など）の右側、`--all` / `--mirror` は全ブランチとみなす。
+  宛先を書かないときは今のブランチの上流（無ければブランチ名）とみなす。`push.default` の設定までは見ない近似

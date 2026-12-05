@@ -12,7 +12,7 @@ setup_sandbox() {
   export XDG_DATA_HOME="$SANDBOX/data"
   export XDG_STATE_HOME="$SANDBOX/state"
   export DEV_ROOTS="$SANDBOX/projects"
-  unset CLAUDE_PROJECT_DIR DEV_PROTECTED_BRANCHES
+  unset CLAUDE_PROJECT_DIR DEV_PROTECTED_BRANCHES DEV_DENY_PROTECTED_PUSH
   mkdir -p "$HOME" "$DEV_ROOTS"
   export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.com
   export GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.com

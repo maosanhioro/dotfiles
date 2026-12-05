@@ -154,12 +154,14 @@ A（母艦）が API を変える
 | --- | --- | --- |
 | 許可 | 宣言した検証コマンド（承認済みのもの）、git の読み取り系、作業ブランチでの add / commit、`dev board` | `permissions.json` の allow、検証コマンドは `bash-guard` が allow を返す |
 | 確認 | push、main・master（`DEV_PROTECTED_BRANCHES` で追加）での commit / merge / rebase、ブランチ削除 | `bash-guard` が ask を返す（ブランチはコマンドの文字列では判定できないため hook で見る） |
-| 拒否 | force push、`reset --hard`、`filter-branch` / `filter-repo`、`dev trust`（宣言の承認は人がする） | `permissions.json` の deny と `bash-guard` の deny |
+| 拒否 | force push、`reset --hard`、`filter-branch` / `filter-repo`、`dev trust`（宣言の承認は人がする）。`DEV_DENY_PROTECTED_PUSH=1` の環境では保護対象のブランチへの push も | `permissions.json` の deny と `bash-guard` の deny |
 | 指示 | 本番環境・課金・認証情報に関わる操作 | コマンドの形がプロジェクトごとに違うため `agents/AGENTS.md` で扱い、具体的な deny は各プロジェクトのローカル設定に書く |
 
 **auto モードでの「確認」**: auto モードでは、hook が返す ask も `permissions.json` の ask ルールも人には届かず、
 auto モードの判定器が通すかどうかを決める（2026-12 に実機で確認。push も確認なしで実行された）。
-人の確認が確実に入るのは default モードのときだけ。auto モードでは「確認」は判定器と、`agents/AGENTS.md` の
+人の確認が確実に入るのは default モードのときだけ。共有リポジトリを扱う環境（会社の WSL など）では、`~/.zshrc.local` に
+`export DEV_DENY_PROTECTED_PUSH=1` を書くと、保護対象のブランチへの push を拒否にできる（既定は無効。宛先を書かない
+`git push` は今のブランチの上流に送るものとみなす近似の判定）。auto モードでは「確認」は判定器と、`agents/AGENTS.md` の
 「実行前にユーザーに一言確認する」という指示に任せる（拒否＝deny は auto モードでも効く）。
 
 権限ルールと hook はコマンドの文字列で判定するため、書き方を変えればすり抜けられる（セキュリティ境界ではない）。
@@ -290,7 +292,7 @@ install がリンクのときだけ消す（`scripts/lib.sh` の `LEGACY_PATHS`�
 
 | ファイル | 用途 |
 | --- | --- |
-| `~/.zshrc.local` | gcloud SDK、仕事用の環境変数、追加 PATH など（zshrc 末尾で source）。`DEV_ROOTS`・`DEV_PROTECTED_BRANCHES` もここ |
+| `~/.zshrc.local` | gcloud SDK、仕事用の環境変数、追加 PATH など（zshrc 末尾で source）。`DEV_ROOTS`・`DEV_PROTECTED_BRANCHES`・`DEV_DENY_PROTECTED_PUSH` もここ |
 | `~/.bashrc.local` | 同上の bash 版（bash に落ちたとき用） |
 | `~/.gitconfig.local` | user.name / user.email など |
 
