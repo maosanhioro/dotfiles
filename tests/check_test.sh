@@ -132,6 +132,8 @@ assert_eq "2 行目の push も見る" "$(decision "$(run_check bash-guard "$wor
 assert_eq "cd の次の行の push も見る" "$(decision "$(run_check bash-guard "$work" "$(printf 'cd sub\ngit push origin main')")")" deny
 assert_eq "1 行に 2 つの push があれば両方見る" "$(decision "$(run_check bash-guard "$work" 'git push origin main && git push origin work')")" deny
 assert_eq "-o の値を宛先と数えない（main から宛先なし）" "$(decision "$(run_check bash-guard "$main" 'git push -o ci.skip origin')")" deny
+assert_eq "サブシェルの中の push も見る" "$(decision "$(run_check bash-guard "$work" '(cd sub && git push origin main)')")" deny
+assert_eq "行末の \\ で続けた push も見る" "$(decision "$(run_check bash-guard "$work" "$(printf 'git push origin \\\nmain')")")" deny
 assert_eq "feature/main は保護対象ではない" "$(decision "$(run_check bash-guard "$work" 'git push origin feature/main')")" ask
 assert_eq "main-fix は保護対象ではない" "$(decision "$(run_check bash-guard "$work" 'git push origin main-fix')")" ask
 assert_eq "main での git stash push は拒否しない" "$(decision "$(run_check bash-guard "$main" 'git stash push -m x')")" ask

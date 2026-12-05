@@ -66,7 +66,8 @@ protected_push_target() {
   while IFS= read -r part; do
     grep -qE "$GIT_PUSH_RE" <<<"$part" || continue
     push_part_target "$root" "$(sed -E "s/.*${GIT_PUSH_RE}//" <<<"$part")" && return 0
-  done < <(tr ';&|' '\n\n\n' <<<"$command")
+  # 行末の \ で続けた行はつなげ、括弧（サブシェル）も区切りとして扱う
+  done < <(sed -z 's/\\\n/ /g' <<<"$command" | tr ';&|()' '\n\n\n\n\n')
   return 1
 }
 
