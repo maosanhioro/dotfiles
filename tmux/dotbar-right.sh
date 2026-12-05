@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # tmux-dotbar 右側: dev の列ごとの状態 / 負荷 / メモリ / 日付。
-# 時刻は tmux.conf 側で tmux 自身の %H:%M として続けて描く（このスクリプトの出力は status-interval ごとに
-# 作り直されるため、ここで時刻を出すと最大でその間隔ぶん遅れる。日付と曜日は 1 日 1 回しか変わらないのでここで出す）
+# 時刻は tmux.conf 側で tmux 自身の %H:%M として続けて描く（#() は前回の実行結果を表示するため、ここで時刻を
+# 出すと 1 周期余計に遅れる。日付と曜日は 1 日 1 回しか変わらないのでここで出す）
 # 背景色で塗ったカプセル記号（旧デザイン）は GNOME Terminal(VTE) で上端が欠けて
 # 描画される既知の不具合があったため廃止し、前景色のテキスト＋アイコンと
 # 通常の罫線文字（│）区切りだけで表現する（starship.toml と揃えた方針）。
@@ -96,6 +96,6 @@ esac
 out="${out}$(seg "$C_BLUE" "${I_CPU} ")$(meter "$load_percent" "$C_BLUE" 4 '▮' '▯')$(seg "$C_BLUE" " ${load}")$(sep)"
 out="${out}$(seg "$C_PURPLE" "${I_MEM} ")$(meter "$mem_percent" "$C_PURPLE" 5 '▰' '▱')$(seg "$C_PURPLE" " ${mem_percent}%")"
 # 日時は太い区切り（┃）で他と分け、フルスクリーン時の時計としてひと目で読めるようにする
-out="${out}  #[fg=${C_MUTED}]┃#[default] $(seg "$C_CYAN" "${I_CLOCK}") #[fg=${C_MUTED}]${day}#[default] $(seg "$weekday_color" "${WEEKDAYS[$weekday]}")  "
+out="${out}  #[fg=${C_MUTED}]┃#[default] $(seg "$C_CYAN" "${I_CLOCK}") #[fg=${C_FG}]${day}#[default] $(seg "$weekday_color" "${WEEKDAYS[$weekday]}")  "
 
 printf '%s' "${out}"

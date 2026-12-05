@@ -435,7 +435,7 @@ dotfiles/
 ├── zsh/zshrc            # メインシェル設定 + starship.toml（プロンプト）
 ├── bash/bashrc          # フォールバック用の薄い bash 設定
 ├── tmux/tmux.conf       # + tmux.wsl.conf / tmux.ubuntu.conf（クリップボード差分）
-│   ├── dotbar-right.sh  # ステータスバー右側（列ごとの状態・負荷・メモリ・日時）
+│   ├── dotbar-right.sh  # ステータスバー右側（列ごとの状態・負荷・メモリ・日付）
 │   ├── pane-info.sh     # ペイン上端の作業ディレクトリと git ブランチ
 │   └── pick.sh          # prefix + y / u の実体（画面の行・URL を fzf で拾う。試用中）
 ├── git/gitconfig        # + hooks/（全リポジトリ共通の pre-commit と、各リポジトリの hook への引き継ぎ）

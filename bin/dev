@@ -418,7 +418,7 @@ cmd_hook() {
     ratelimit) tmux set-option -p -t "$TMUX_PANE" @dev_attention idle 2>/dev/null || true ;;
     *) return 0 ;;
   esac
-  # status-interval（15秒）を待たずに見出しとステータスバーへ反映する
+  # status-interval を待たずに見出しとステータスバーへ反映する
   tmux refresh-client -S 2>/dev/null || true
 
   [ "$notify" = "--notify" ] || return 0
