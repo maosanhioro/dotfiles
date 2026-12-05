@@ -46,12 +46,11 @@ assert_eq "未承認の edit-check は実行しない" "$(ls "$app/a.txt.ran" 2>
 out="$(run_check session-start "$app")"
 assert_contains "セッション開始時に未承認を知らせる" "$out" "未承認"
 assert_contains "宣言の行を見せる" "$out" '- verify: `npm test`'
-set +e
-CLAUDECODE=1 "$REPO_DIR/bin/dev" trust "$app" >/dev/null 2>&1
-assert_eq "Claude Code の中（CLAUDECODE あり）からは承認できない" "$?" 1
-env -u CLAUDECODE setsid "$REPO_DIR/bin/dev" trust "$app" </dev/null >/dev/null 2>&1
-assert_eq "端末が無ければ承認できない（書き方を変えても Bash ツールからは通らない）" "$?" 1
-set -e
+# 手元の端末で走らせても y/N で止まらないよう、どちらも setsid で制御端末を外す。断った理由はメッセージで確かめる
+assert_contains "Claude Code の中（CLAUDECODE あり）からは承認できない" \
+  "$(CLAUDECODE=1 setsid -w "$REPO_DIR/bin/dev" trust "$app" </dev/null 2>&1 || true)" "Claude Code の中からは承認できません"
+assert_contains "端末が無ければ承認できない（書き方を変えても Bash ツールからは通らない）" \
+  "$(env -u CLAUDECODE setsid -w "$REPO_DIR/bin/dev" trust "$app" </dev/null 2>&1 || true)" "端末から実行してください"
 assert_empty "承認できなかったら宣言は無効のまま" "$(run_check bash-guard "$app" 'npm test')"
 trust_as_user "$app" n >/dev/null || true
 assert_empty "n と答えたら承認しない" "$(run_check bash-guard "$app" 'npm test')"

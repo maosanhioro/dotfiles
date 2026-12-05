@@ -475,8 +475,9 @@ cmd_trust() {
   if ! { exec 3<>/dev/tty; } 2>/dev/null; then
     die "端末から実行してください（承認は人が y/N で答えます）"
   fi
-  echo "宣言の行（承認するとコマンドとして実行されます）: $root"
-  sed 's/^/  /' <<<"$lines"
+  # 宣言も端末に出す（標準出力をよそへ向けても、中身を見ずに答えることにならないように）
+  echo "宣言の行（承認するとコマンドとして実行されます）: $root" >&3
+  sed 's/^/  /' <<<"$lines" >&3
   printf '承認しますか [y/N] ' >&3
   read -r answer <&3 || answer=""
   exec 3>&-

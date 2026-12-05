@@ -199,7 +199,8 @@ state_dir_for() {
 # 未コミットの変更（追跡外のファイルを含む）の指紋。変更が無ければ空
 diff_signature() {
   local root="$1"
-  [ -n "$(git -C "$root" status --porcelain 2>/dev/null)" ] || return 0
+  # hook が時間切れで止められても index.lock を残さないよう、ロックを取らせない
+  [ -n "$(git --no-optional-locks -C "$root" status --porcelain 2>/dev/null)" ] || return 0
   {
     git -C "$root" diff HEAD --binary 2>/dev/null || git -C "$root" diff --binary
     git -C "$root" ls-files -o --exclude-standard -z | (cd "$root" && xargs -0 -r sha1sum)
@@ -233,7 +234,7 @@ any_file_matches() {
 }
 
 changed_files() {
-  git -C "$1" status --porcelain --untracked-files=all | cut -c4- | sed 's/.* -> //'
+  git --no-optional-locks -C "$1" status --porcelain --untracked-files=all | cut -c4- | sed 's/.* -> //'
 }
 
 cmd_stop() {
