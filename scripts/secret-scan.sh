@@ -1,8 +1,12 @@
 #!/usr/bin/env bash
 # ステージされた変更の追加行から、秘密情報らしき文字列を探す。見つかれば一覧を出して 1 で終わる。
 # 外部ツールを使わない粗い検査（取りこぼしはありうる）。誤検知の行は、行内に
-# "secret-scan: allow" と書くか、git commit --no-verify で通す
+# "secret-scan: allow" と書くか、git commit --no-verify で通す。
+# --all を付けると、ステージ済みに加えて未ステージの変更も見る（git commit -a の実行前の検査用）
 set -euo pipefail
+
+range=(--cached)
+[ "${1:-}" = "--all" ] && range=(HEAD)
 
 PATTERNS=(
   '-----BEGIN [A-Z ]*PRIVATE KEY-----'
@@ -18,7 +22,7 @@ PATTERNS=(
 
 pattern="$(IFS='|'; echo "${PATTERNS[*]}")"
 found="$(
-  git diff --cached --unified=0 --no-color --diff-filter=ACMR |
+  git diff "${range[@]}" --unified=0 --no-color --diff-filter=ACMR |
     awk '/^\+\+\+ b\// { file = substr($0, 7); next }
          /^@@/ { split($3, a, ","); line = a[1] + 0; sub(/^\+/, "", line); next }
          /^\+/ { print file ":" line ": " substr($0, 2); line++ }' |

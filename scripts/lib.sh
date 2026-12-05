@@ -192,10 +192,49 @@ project_rules_file() {
   return 0
 }
 
-# 指示ファイルの宣言 "- <key>: `値`" の値を1行ずつ出す（例: - verify: `npm test`）
-project_decl() {
+# 宣言の承認（dev trust）。宣言は hook がコマンドとして実行する（verify は確認なしで通し、edit-check は
+# 編集のたびに実行する）ので、clone した他人のリポジトリの AGENTS.md に書かれたものは使わない。
+# ユーザーが承認した時点の宣言の行の指紋を覚え、一致するときだけ宣言を有効にする
+TRUST_DIR="$DEV_DATA_DIR/trust"
+
+# 宣言の行（行頭の "- <key>: `"）。承認の単位
+project_decl_lines() {
   local file
   file="$(project_rules_file "$1")"
   [ -n "$file" ] || return 0
-  sed -n "s/^- $2: \`\\(.*\\)\`[[:space:]]*\$/\\1/p" "$file"
+  grep -E '^- [A-Za-z-]+: `' "$file" || true
+}
+
+trust_record_file() {
+  echo "$TRUST_DIR/$(printf '%s' "$1" | sha1sum | cut -c1-16)"
+}
+
+decl_fingerprint() {
+  project_decl_lines "$1" | sha1sum | cut -c1-40
+}
+
+# none（宣言なし）/ trusted / changed（承認後に変わった）/ untrusted
+project_trust_state() {
+  local record
+  [ -n "$(project_decl_lines "$1")" ] || { echo none; return 0; }
+  record="$(trust_record_file "$1")"
+  if [ ! -f "$record" ]; then
+    echo untrusted
+  elif [ "$(sed -n 2p "$record")" = "$(decl_fingerprint "$1")" ]; then
+    echo trusted
+  else
+    echo changed
+  fi
+}
+
+# 1 行目はパス（人が読むため）、2 行目が指紋
+trust_project() {
+  mkdir -p "$TRUST_DIR"
+  printf '%s\n%s\n' "$1" "$(decl_fingerprint "$1")" >"$(trust_record_file "$1")"
+}
+
+# 指示ファイルの宣言 "- <key>: `値`" の値を1行ずつ出す（例: - verify: `npm test`）。承認済みのときだけ
+project_decl() {
+  [ "$(project_trust_state "$1")" = trusted ] || return 0
+  project_decl_lines "$1" | sed -n "s/^- $2: \`\\(.*\\)\`[[:space:]]*\$/\\1/p"
 }

@@ -33,6 +33,7 @@ usage() {
 
 プロジェクト設定:
   dev init [options]      プロジェクトの AGENTS.md（固有ルール・検証コマンドの宣言）を配置
+  dev trust [パス]        AGENTS.md の宣言を承認する（既定: 今いるリポジトリ。承認するまで宣言は無効）
   dev clean [options]     dev init が置いたファイルを削除
 
 dotfiles 管理:
@@ -457,6 +458,21 @@ cmd_memories() {
   done
 }
 
+# 宣言（verify / edit-check などのコマンド）を承認する。人が実行するもの（Claude からは bash-guard が拒否する）
+cmd_trust() {
+  local root lines
+  root="$(git -C "${1:-$PWD}" rev-parse --show-toplevel 2>/dev/null)" || die "git リポジトリではありません: ${1:-$PWD}"
+  lines="$(project_decl_lines "$root")"
+  if [ -z "$lines" ]; then
+    echo "宣言がありません: $root"
+    return 0
+  fi
+  trust_project "$root"
+  echo "承認しました: $root"
+  sed 's/^/  /' <<<"$lines"
+  echo "（宣言を書き換えたら、もう一度 dev trust するまで無効になります）"
+}
+
 SUBCOMMAND="${1:-}"
 [ $# -eq 0 ] || shift
 
@@ -471,6 +487,7 @@ case "$SUBCOMMAND" in
   hook) cmd_hook "$@" ;;
   stats) cmd_stats "$@" ;;
   memories) cmd_memories "$@" ;;
+  trust) cmd_trust "$@" ;;
   init) exec "$REPO_DIR/scripts/init.sh" "$@" ;;
   clean) exec "$REPO_DIR/scripts/clean.sh" "$@" ;;
   install) exec "$REPO_DIR/scripts/install.sh" "$@" ;;

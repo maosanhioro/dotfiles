@@ -5,7 +5,9 @@
 #   stop           Stop              未コミットの差分について、検証・テスト・ドキュメントの漏れを 1 回だけ指摘する
 #   edited         PostToolUse(Edit|Write) 宣言された編集直後の検査（format / lint）を走らせる
 #   reviewer-bash  Reviewer サブエージェントの PreToolUse(Bash)  読み取り系のコマンドだけを通す
+#   session-start  SessionStart      宣言が未承認・承認後に変更されていれば知らせる
 # 宣言はプロジェクトの AGENTS.md（dev init が置く）に "- <key>: `値`" の形で書く（project_decl）。
+# ユーザーが dev trust で承認した宣言だけが有効（scripts/lib.sh の project_trust_state）。
 # 権限ルールはセキュリティ境界ではない（書き方を変えればすり抜けられる）。ここは事故を防ぐための網で、
 # 最後の砦は承認と git の履歴である
 set -euo pipefail
@@ -79,11 +81,26 @@ cmd_bash_guard() {
   if grep -qE '\bgit\b.*\b(filter-branch|filter-repo)\b' <<<"$command"; then
     decide deny "履歴の書き換えは禁止しています。必要ならユーザーが手で実行します"
   fi
+  # 承認は人がするもの。Claude が自分で承認すると、他人の宣言を有効にできてしまう
+  if grep -qE '((^|[;&|(])[[:space:]]*|/)dev[[:space:]]+trust\b|\btrust_project\b|share/dev/trust' <<<"$command"; then
+    decide deny "宣言の承認（dev trust）はユーザーが自分で実行します（! dev trust）。Claude は実行・変更しません"
+  fi
   if grep -qE '\bgit\b.*\bpush\b' <<<"$command"; then
     decide ask "push は確認してから実行します"
   fi
   if grep -qE '\bgit\b.*\bbranch\b.*[[:space:]](-[dD]|--delete)\b' <<<"$command"; then
     decide ask "ブランチの削除は確認してから実行します"
+  fi
+  # リポジトリが独自の core.hooksPath を持つと全体の pre-commit が動かないため、Claude のコミットはここでも検査する。
+  # 実行前の時点なので、同じコマンドの中で git add したものは見えない。commit -a は未ステージの変更も含めて見る
+  if grep -qE '\bgit\b.*\bcommit\b' <<<"$command"; then
+    local found scope=()
+    grep -qE '\bcommit\b.*([[:space:]]-[a-zA-Z]*a|[[:space:]]--all\b)' <<<"$command" && scope=(--all)
+    if ! found="$(cd "$root" && "$REPO_DIR/scripts/secret-scan.sh" "${scope[@]}" 2>&1)"; then
+      # secret-scan.sh の「--no-verify で飛ばす」の案内は、この検査には効かないので差し替える
+      decide deny "$(grep -v -- '--no-verify' <<<"$found")
+外すか、誤検知ならその行に \"secret-scan: allow\" と書く。判断に迷えばユーザーに伝える"
+    fi
   fi
   if grep -qE '\bgit\b.*\b(commit|merge|rebase|cherry-pick|revert|am)\b' <<<"$command"; then
     branch="$(git -C "$root" branch --show-current 2>/dev/null || true)"
@@ -173,6 +190,10 @@ cmd_stop() {
   [ "$(cat "$state/last-blocked" 2>/dev/null || true)" != "$signature" ] || exit 0
 
   files="$(changed_files "$root")"
+  case "$(project_trust_state "$root")" in
+    untrusted | changed)
+      issues+=("AGENTS.md の宣言が未承認（または承認後に変わった）ため、検証・テスト・ドキュメントの確認をしていない。ユーザーに ! dev trust での承認を頼む") ;;
+  esac
   mapfile -t verify_cmds < <(project_decl "$root" verify)
   if [ "${#verify_cmds[@]}" -gt 0 ]; then
     local cmd
@@ -235,8 +256,29 @@ cmd_reviewer_bash() {
     segment="$(sed -e 's/^[[:space:]]*//' <<<"$segment")"
     grep -qE '^(git (diff|log|show|status|blame|ls-files|rev-parse|branch --show-current)|ls|cat|head|tail|wc|grep|rg|sort|uniq|cut)( |$)' <<<"$segment" ||
       decide deny "Reviewer が使えるのは git の読み取り系と ls/cat/head/tail/wc/grep/rg/sort/uniq/cut だけです: ${segment}"
+    # 読み取り系でも、ファイルに書き出す・別のコマンドを実行するオプションがある
+    # uniq は 2 つ目のファイル引数に書き出す
+    if grep -qE -- '(^|[[:space:]])(--output|--pre|--ext-diff|--compress-program|--hostname-bin)([=[:space:]]|$)' <<<"$segment" ||
+      grep -qE -- '^sort\b.*[[:space:]]-[a-zA-Z]*o' <<<"$segment" ||
+      awk '$1 == "uniq" { n = 0; for (i = 2; i <= NF; i++) if ($i !~ /^-/) n++; exit !(n >= 2) } { exit 1 }' <<<"$segment"; then
+      decide deny "Reviewer は読み取り専用です（書き出し・外部コマンド実行のオプションは使えません）: ${segment}"
+    fi
   done < <(tr '|' '\n' <<<"$command")
   decide allow "読み取り系のコマンド"
+}
+
+cmd_session_start() {
+  local root state
+  read_input
+  root="$(project_dir)"
+  state="$(project_trust_state "$root")"
+  case "$state" in
+    untrusted) printf '%s\n' "このプロジェクトの AGENTS.md の宣言（verify / edit-check など）は未承認のため無効です（他人のリポジトリのコマンドを勝手に実行しないため）。" ;;
+    changed) printf '%s\n' "このプロジェクトの AGENTS.md の宣言が承認後に変わったため無効にしています。" ;;
+    *) exit 0 ;;
+  esac
+  printf '%s\n' "ユーザーに伝えてください: 宣言の行を確かめ、問題なければ ! dev trust で承認する。Claude は dev trust を実行しない。宣言の行:"
+  project_decl_lines "$root" | sed 's/^/  /'
 }
 
 case "${1:-}" in
@@ -245,8 +287,9 @@ case "${1:-}" in
   stop) cmd_stop ;;
   edited) cmd_edited ;;
   reviewer-bash) cmd_reviewer_bash ;;
+  session-start) cmd_session_start ;;
   *)
-    echo "使い方: dev check <bash-guard|bash-done|stop|edited|reviewer-bash>（Claude Code の hooks から呼ぶ）" >&2
+    echo "使い方: dev check <bash-guard|bash-done|stop|edited|reviewer-bash|session-start>（Claude Code の hooks から呼ぶ）" >&2
     exit 1
     ;;
 esac

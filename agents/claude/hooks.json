@@ -1,6 +1,7 @@
 {
   "SessionStart": [
-    { "hooks": [{ "type": "command", "command": "$HOME/.local/bin/dev board session-start", "timeout": 10 }] }
+    { "hooks": [{ "type": "command", "command": "$HOME/.local/bin/dev board session-start", "timeout": 10 }] },
+    { "hooks": [{ "type": "command", "command": "$HOME/.local/bin/dev check session-start", "timeout": 10 }] }
   ],
   "UserPromptSubmit": [
     { "hooks": [{ "type": "command", "command": "$HOME/.local/bin/dev hook working", "timeout": 5 }] }

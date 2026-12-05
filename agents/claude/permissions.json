@@ -20,7 +20,9 @@
     "Bash(git push --force-with-lease *)",
     "Bash(git reset --hard *)",
     "Bash(git filter-branch *)",
-    "Bash(git filter-repo *)"
+    "Bash(git filter-repo *)",
+    "Edit(~/.local/share/dev/trust/**)",
+    "Write(~/.local/share/dev/trust/**)"
   ],
   "remove": ["Edit(*)", "Write(*)", "Read(*)", "Write(./**)"]
 }

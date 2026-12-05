@@ -47,6 +47,7 @@ dev doctor                   # 健全性チェック
 | `dev board ...` | プロジェクト間の掲示板（下の「プロジェクト間の連絡」） |
 | `dev stats [日数]` / `dev memories` | 計測の集計 / Auto memory の場所の一覧（下の「運用」） |
 | `dev init` / `dev clean` | プロジェクトの AGENTS.md（固有ルール・検証の宣言）を配置 / 削除 |
+| `dev trust [パス]` | AGENTS.md の宣言を承認する（承認するまで宣言は無効） |
 | `dev install` / `dev uninstall` / `dev doctor` | dotfiles 自体の管理 |
 
 ### 束と列
@@ -118,13 +119,26 @@ A（母艦）が API を変える
 - edit-check: `npx prettier --check {file}`
 ```
 
+**宣言は承認したものだけが有効**。宣言は hook がコマンドとして実行する（verify は確認なしで通し、edit-check は
+編集のたびに実行する）ため、clone した他人のリポジトリの AGENTS.md に書かれたものを勝手に動かさない。
+宣言を書いたり書き換えたりしたら、内容を確かめて `dev trust`（Claude Code の中なら `! dev trust`）で承認する。
+
+- 承認は宣言の行（行頭が `- verify:` のような形の行）の指紋で覚える（`~/.local/share/dev/trust/`）。本文の変更では無効にならない
+- 未承認・承認後に変わった宣言は無効で、セッション開始時に Claude Code へ知らせる（SessionStart `session-start`）
+- Claude Code が `dev trust` を実行すること・承認の記録を書き換えることは `bash-guard` と deny で止める
+  （deny のパスは既定の `~/.local/share` を前提にしている。`XDG_DATA_HOME` を変えた場合は合わない）
+- 未承認・変更後のあいだは、ターンの終わりの指摘（検証・テスト・ドキュメント）も止まるため、その旨を 1 回知らせる
+- 承認するのは宣言の行で、宣言が呼ぶ中身ではない。`- verify: \`npm test\`` を承認したあとで `package.json` や
+  スクリプトが `git pull` で変わっても、新しい中身がそのまま動く。他人の変更を取り込んだら中身も確かめる
+- 承認の単位は git リポジトリのパス（worktree は別に承認する）。git でないディレクトリの宣言は承認できない
+
 | 段階 | 仕組み（`dev check`） | 見るもの |
 | --- | --- | --- |
 | 編集した直後 | PostToolUse `edited` | `edit-check` の宣言（format / lint） |
 | 検証を実行した直後 | PostToolUse `bash-done` | 宣言どおりの検証コマンドが成功したら、その時点の差分を「検証済み」として記録 |
 | ターンの終わり | Stop `stop` | 未コミットの差分について ① 最後の変更以降に検証が成功していない ② ソースを変えたのにテストが変わっていない ③ 宣言したパスを変えたのにドキュメントが変わっていない |
 | 完了するとき | `reviewer` サブエージェント | テスト・受け入れ試験・ドキュメント・セキュリティのチェックリスト |
-| コミットの前 | 共通の pre-commit | 秘密情報らしき文字列（`scripts/secret-scan.sh`） |
+| コミットの前 | 共通の pre-commit、Claude Code のコミットは `bash-guard` も | 秘密情報らしき文字列（`scripts/secret-scan.sh`） |
 
 - ターンの終わりの指摘は、同じ変更のまとまり（差分の指紋）につき 1 回だけ。Claude が不要と判断して終えれば先へ進む
 - ① ② は検証コマンドを宣言したプロジェクトだけ。② のテストとソースの見分け方は粗い既定値（`scripts/check.sh` の
@@ -138,9 +152,9 @@ A（母艦）が API を変える
 
 | 区分 | 対象 | 仕組み |
 | --- | --- | --- |
-| 許可 | 宣言した検証コマンド、git の読み取り系、作業ブランチでの add / commit、`dev board` | `permissions.json` の allow、検証コマンドは `bash-guard` が allow を返す |
+| 許可 | 宣言した検証コマンド（承認済みのもの）、git の読み取り系、作業ブランチでの add / commit、`dev board` | `permissions.json` の allow、検証コマンドは `bash-guard` が allow を返す |
 | 確認 | push、main・master（`DEV_PROTECTED_BRANCHES` で追加）での commit / merge / rebase、ブランチ削除 | `bash-guard` が ask を返す（ブランチはコマンドの文字列では判定できないため hook で見る） |
-| 拒否 | force push、`reset --hard`、`filter-branch` / `filter-repo` | `permissions.json` の deny と `bash-guard` の deny |
+| 拒否 | force push、`reset --hard`、`filter-branch` / `filter-repo`、`dev trust`（宣言の承認は人がする） | `permissions.json` の deny と `bash-guard` の deny |
 | 指示 | 本番環境・課金・認証情報に関わる操作 | コマンドの形がプロジェクトごとに違うため `agents/AGENTS.md` で扱い、具体的な deny は各プロジェクトのローカル設定に書く |
 
 **auto モードでの「確認」**: auto モードでは、hook が返す ask も `permissions.json` の ask ルールも人には届かず、
@@ -155,7 +169,7 @@ auto モードの判定器が通すかどうかを決める（2026-12 に実機�
 
 | 名前 | 目的 | 制約 |
 | --- | --- | --- |
-| `reviewer` | 実装とは別の文脈でレビューする（正しさ・テスト・受け入れ試験・ドキュメント・セキュリティ・保守性） | 編集ツールなし。Bash は git の読み取り系と読み取りコマンド・検証コマンドだけ（`dev check reviewer-bash`）。`opus` |
+| `reviewer` | 実装とは別の文脈でレビューする（正しさ・テスト・受け入れ試験・ドキュメント・セキュリティ・保守性） | 編集ツールなし。Bash は git の読み取り系と読み取りコマンド・検証コマンドだけ。書き出し・外部コマンド実行のオプション（`--output`・`sort -o`・`rg --pre` など）も拒否（`dev check reviewer-bash`）。`opus` |
 | `researcher` | 公式ドキュメント・一次情報を出典付きで調べる | 編集ツール・Bash なし。`haiku` |
 
 定義は `agents/claude/agents/`（install が `~/.claude/agents/` に 1 ファイルずつリンク）。agent teams は常用しない
@@ -217,13 +231,16 @@ Codex / Copilot の CLI 本体と `~/.codex/config.toml` は撤去でも消し�
   （`~/.zshrc.local`、`claude mcp add --scope local`、各 WSL の中に置く）
 - 共通の pre-commit は `core.hooksPath` を全体設定にするため、各リポジトリの `.git/hooks` は動かなくなる。
   `git/hooks/_forward` が同名の hook を引き継いで動かす。リポジトリ自身が `core.hooksPath` を設定している場合
-  （husky など）はそちらが優先され、共通の検査は動かない
+  （husky など）はそちらが優先され、共通の検査は動かない。その場合も Claude Code のコミットは `bash-guard` が
+  実行前に同じ検査をする（`commit -a` は未ステージの変更も見る）。実行前の時点なので、`git add x && git commit` の
+  ように同じコマンドで足したものは見えない。検査するのは Claude Code のプロジェクトのリポジトリで、
+  `git -C 別の場所 commit` は対象外
 
 ### hook が自動で実行するもの
 
 | hook | 実行するもの | 依存 |
 | --- | --- | --- |
-| SessionStart | `dev board session-start` | bash, git |
+| SessionStart | `dev board session-start`、`dev check session-start`（宣言の承認の確認） | bash, git, jq |
 | UserPromptSubmit / PostToolUse / Stop / Notification / StopFailure | `dev hook ...`（列の状態・通知・計測） | tmux, notify-send または powershell.exe |
 | PreToolUse(Bash) / PostToolUse / Stop | `dev check ...` と、プロジェクトが宣言した `edit-check` のコマンド | bash, git, jq, sha1sum |
 | git pre-commit（全リポジトリ） | `scripts/secret-scan.sh` と各リポジトリ自身の hook | bash, git, grep |
@@ -531,6 +548,7 @@ mkcd / extract / path
   全ディストリで消える（カーネル共有のため）。そのディストリで `./scripts/install.sh` を一度実行すると
   `/etc/binfmt.d/WSLInterop.conf` が置かれて再発しなくなる。その場しのぎは PowerShell で `wsl --shutdown`
 - **列の見出しが「停止」のまま**: その列の上のペインで `claude --name <プロジェクト名>` を起動し直す
+- **検証コマンドが確認に回る・edit-check が動かない**: 宣言が未承認か、承認後に書き換えた。`dev trust` で承認する
 - **ターンの終わりに毎回同じ指摘が出る**: 変更が続いている間は、変更のたびに 1 回出る。検証コマンドの宣言が
   実際の実行の形と合っているか（パイプを付けていないか）を確かめる
 
