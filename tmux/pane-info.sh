@@ -3,6 +3,7 @@
 # tmux.conf の pane-border-format から #() で status-interval ごとに、ペインごとに呼ばれる。
 # 大きなリポジトリで git status が遅いとステータス描画が待たされるため timeout で打ち切る
 # （打ち切られたら変更ありの印を出さないだけで、ブランチ名は出す）。
+# 打ち切られても index.lock を残さないよう、--no-optional-locks で index の書き戻し（ロック）をさせない。
 set -u
 
 DIR="${1:-}"
@@ -35,7 +36,7 @@ branch="$(git -C "$DIR" symbolic-ref --short -q HEAD 2>/dev/null ||
 [ -n "$branch" ] || exit 0
 
 dirty=""
-if [ -n "$(timeout 1 git -C "$DIR" status --porcelain --ignore-submodules 2>/dev/null | head -1)" ]; then
+if [ -n "$(timeout 1 git --no-optional-locks -C "$DIR" status --porcelain --ignore-submodules 2>/dev/null | head -1)" ]; then
   dirty="#[fg=${C_DIRTY}]*"
 fi
 printf '  #[fg=%s]%s %s%s' "$C_BRANCH" "$I_BRANCH" "$branch" "$dirty"
