@@ -425,14 +425,14 @@ if is_wsl; then
 fi
 
 ############################################
-# ~/.claude/settings.json の hooks と permissions.allow（他のキーは触らない）
+# ~/.claude/settings.json の hooks と permissions（他のキーは触らない）
 ############################################
 # hooks は dotfiles を正とし、丸ごと置き換える（手で足した hook は消える。
 # 足したいときは agents/claude/hooks.json に書く）。
 # __DOTFILES__ はこのリポジトリの場所に置き換える（clone 先がマシンで違ってもよいように）
 # permissions の allow / ask / deny は手で足したルールや「常に許可」で増えたルールを残したいので、
-# 丸ごと置き換えずに agents/claude/permissions.json の各ルールを足し、remove を allow から消すだけにする。
-# remove は起動時に警告が出る旧い書き方（Edit(*) 等）を各マシンから消すためのもの
+# 丸ごと置き換えずに agents/claude/permissions.json の各ルールを足し、remove を allow と deny から消すだけにする。
+# remove は起動時に警告が出る旧い書き方（Edit(*) や、Edit で足りる Write のルール等）を各マシンから消すためのもの
 if ! command -v jq >/dev/null 2>&1; then
   echo "jq が無いため Claude Code の hooks / permissions 設定をスキップ"
 elif [ -f "$CLAUDE_SETTINGS" ] && ! jq empty "$CLAUDE_SETTINGS" 2>/dev/null; then
@@ -447,7 +447,7 @@ else
       '.hooks = ($hooks[0] | walk(if type == "string" then gsub("__DOTFILES__"; $repo) else . end))
        | .permissions.allow = ((.permissions.allow // []) - $perms[0].remove - $perms[0].allow) + $perms[0].allow
        | .permissions.ask = ((.permissions.ask // []) - $perms[0].ask) + $perms[0].ask
-       | .permissions.deny = ((.permissions.deny // []) - $perms[0].deny) + $perms[0].deny' \
+       | .permissions.deny = ((.permissions.deny // []) - $perms[0].remove - $perms[0].deny) + $perms[0].deny' \
       >"$claude_settings_tmp"
   run mkdir -p "$(dirname "$CLAUDE_SETTINGS")"
   run mv "$claude_settings_tmp" "$CLAUDE_SETTINGS"

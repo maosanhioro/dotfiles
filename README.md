@@ -258,7 +258,7 @@ Codex / Copilot の CLI 本体と `~/.codex/config.toml` は撤去でも消し�
 | `~/.claude/plugins-optional.md` | `agents/claude/plugins-optional.md` | プロジェクトごとに入れる拡張の候補一覧（作業が当てはまると Claude が導入を提案する） |
 | `~/.config/git/hooks` | `git/hooks` | シンボリックリンク（`~/.gitconfig` の `core.hooksPath`） |
 | `~/.claude/settings.json` の `hooks` | `agents/claude/hooks.json` | **キー単位で置き換え**（他の設定は触らない） |
-| `~/.claude/settings.json` の `permissions` | `agents/claude/permissions.json` | **追記と削除のみ**（`allow` / `ask` / `deny` を足し、`remove` を allow から消す。手で足したルールは残る） |
+| `~/.claude/settings.json` の `permissions` | `agents/claude/permissions.json` | **追記と削除のみ**（`allow` / `ask` / `deny` を足し、`remove`（旧い書き方）を allow と deny から消す。手で足したルールは残る） |
 | Claude Code プラグイン（user スコープ） | `agents/claude/plugins.txt` | **未導入のものだけ導入**（`claude plugin install`。一覧から消しても自動では外さず、doctor が警告する） |
 
 リンク先に実ファイル・実ディレクトリがあると、install は `<名前>.bak.<日時>` に退避してからリンクを張る

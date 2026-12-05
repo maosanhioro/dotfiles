@@ -137,7 +137,8 @@ related_dir_args() {
     path="$(project_path_by_name "$related")"
     [ -n "$path" ] || continue
     printf ' --add-dir %q' "$path"
-    deny="${deny:+$deny,}\"Edit(/${path}/**)\",\"Write(/${path}/**)\""
+    # Edit のルールは Write を含むファイル編集のツール全部に効く（Write のルールは「当たらない」と警告される）
+    deny="${deny:+$deny,}\"Edit(/${path}/**)\""
   done < <("$REPO_DIR/scripts/board.sh" related-of "$name")
   [ -z "$deny" ] || printf ' --settings %q' "{\"permissions\":{\"deny\":[${deny}]}}"
 }

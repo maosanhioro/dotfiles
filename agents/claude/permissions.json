@@ -21,8 +21,7 @@
     "Bash(git reset --hard *)",
     "Bash(git filter-branch *)",
     "Bash(git filter-repo *)",
-    "Edit(~/.local/share/dev/trust/**)",
-    "Write(~/.local/share/dev/trust/**)"
+    "Edit(~/.local/share/dev/trust/**)"
   ],
-  "remove": ["Edit(*)", "Write(*)", "Read(*)", "Write(./**)"]
+  "remove": ["Edit(*)", "Write(*)", "Read(*)", "Write(./**)", "Write(~/.local/share/dev/trust/**)"]
 }
