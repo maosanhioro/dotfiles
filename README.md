@@ -121,11 +121,15 @@ A（母艦）が API を変える
 
 **宣言は承認したものだけが有効**。宣言は hook がコマンドとして実行する（verify は確認なしで通し、edit-check は
 編集のたびに実行する）ため、clone した他人のリポジトリの AGENTS.md に書かれたものを勝手に動かさない。
-宣言を書いたり書き換えたりしたら、内容を確かめて `dev trust`（Claude Code の中なら `! dev trust`）で承認する。
+宣言を書いたり書き換えたりしたら、列の下の shell ペインなど普通の端末で `dev trust` を実行し、宣言の行を確かめて `y` で承認する。
+プロンプトの `!` では承認できない（端末が無く y/N に答えられない）。
 
 - 承認は宣言の行（行頭が `- verify:` のような形の行）の指紋で覚える（`~/.local/share/dev/trust/`）。本文の変更では無効にならない
 - 未承認・承認後に変わった宣言は無効で、セッション開始時に Claude Code へ知らせる（SessionStart `session-start`）
-- Claude Code が `dev trust` を実行すること・承認の記録を書き換えることは `bash-guard` と deny で止める
+- Claude Code からは承認できない。`dev trust` は端末で y/N を聞き、Claude Code の Bash ツールには端末が無いため、
+  コマンドの書き方を変えても通らない（`CLAUDECODE` があるときも断る）。素直な `dev trust` と承認の記録への書き込みは
+  `bash-guard` と deny でも止める。ただし、Claude が `tmux send-keys` で shell ペインに打ち込むなど、人の操作を装う
+  回り道は防げない。事故を防ぐ網であって、セキュリティ境界ではない
   （deny のパスは既定の `~/.local/share` を前提にしている。`XDG_DATA_HOME` を変えた場合は合わない）
 - 未承認・変更後のあいだは、ターンの終わりの指摘（検証・テスト・ドキュメント）も止まるため、その旨を 1 回知らせる
 - 承認するのは宣言の行で、宣言が呼ぶ中身ではない。`- verify: \`npm test\`` を承認したあとで `package.json` や

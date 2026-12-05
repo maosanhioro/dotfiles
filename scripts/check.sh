@@ -136,7 +136,7 @@ cmd_bash_guard() {
   fi
   # 承認は人がするもの。Claude が自分で承認すると、他人の宣言を有効にできてしまう
   if grep -qE '((^|[;&|(])[[:space:]]*|/)dev[[:space:]]+trust\b|\btrust_project\b|share/dev/trust' <<<"$command"; then
-    decide deny "宣言の承認（dev trust）はユーザーが自分で実行します（! dev trust）。Claude は実行・変更しません"
+    decide deny "宣言の承認（dev trust）はユーザーが端末（列の下の shell ペイン）で実行します。Claude は実行・変更しません"
   fi
   if [ "$DENY_PROTECTED_PUSH" = 1 ] && grep -qE '\bgit\b.*\bpush\b' <<<"$command"; then
     local target
@@ -251,7 +251,7 @@ cmd_stop() {
   files="$(changed_files "$root")"
   case "$(project_trust_state "$root")" in
     untrusted | changed)
-      issues+=("AGENTS.md の宣言が未承認（または承認後に変わった）ため、検証・テスト・ドキュメントの確認をしていない。ユーザーに ! dev trust での承認を頼む") ;;
+      issues+=("AGENTS.md の宣言が未承認（または承認後に変わった）ため、検証・テスト・ドキュメントの確認をしていない。ユーザーに、列の下の shell ペインで dev trust を実行して承認するよう頼む") ;;
   esac
   mapfile -t verify_cmds < <(project_decl "$root" verify)
   if [ "${#verify_cmds[@]}" -gt 0 ]; then
@@ -336,7 +336,7 @@ cmd_session_start() {
     changed) printf '%s\n' "このプロジェクトの AGENTS.md の宣言が承認後に変わったため無効にしています。" ;;
     *) exit 0 ;;
   esac
-  printf '%s\n' "ユーザーに伝えてください: 宣言の行を確かめ、問題なければ ! dev trust で承認する。Claude は dev trust を実行しない。宣言の行:"
+  printf '%s\n' "ユーザーに伝えてください: 宣言の行を確かめ、問題なければ列の下の shell ペイン（普通の端末）で dev trust を実行して承認する（プロンプトの ! では承認できない）。Claude は dev trust を実行しない。宣言の行:"
   project_decl_lines "$root" | sed 's/^/  /'
 }
 

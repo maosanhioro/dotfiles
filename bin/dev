@@ -468,10 +468,24 @@ cmd_trust() {
     echo "宣言がありません: $root"
     return 0
   fi
-  trust_project "$root"
-  echo "承認しました: $root"
+  # 承認は人が端末で y/N に答えたときだけ。Claude Code の Bash ツール（とプロンプトの !）には端末が無いので、
+  # コマンドの書き方を変えても Claude からは承認できない。CLAUDECODE は Claude Code が子プロセスに付ける目印
+  [ -z "${CLAUDECODE:-}" ] || die "Claude Code の中からは承認できません。列の下の shell ペインなど、普通の端末で dev trust を実行してください"
+  local answer
+  if ! { exec 3<>/dev/tty; } 2>/dev/null; then
+    die "端末から実行してください（承認は人が y/N で答えます）"
+  fi
+  echo "宣言の行（承認するとコマンドとして実行されます）: $root"
   sed 's/^/  /' <<<"$lines"
-  echo "（宣言を書き換えたら、もう一度 dev trust するまで無効になります）"
+  printf '承認しますか [y/N] ' >&3
+  read -r answer <&3 || answer=""
+  exec 3>&-
+  case "$answer" in
+    y | Y) ;;
+    *) echo "承認しませんでした"; return 1 ;;
+  esac
+  trust_project "$root"
+  echo "承認しました（宣言を書き換えたら、もう一度 dev trust するまで無効になります）"
 }
 
 SUBCOMMAND="${1:-}"
