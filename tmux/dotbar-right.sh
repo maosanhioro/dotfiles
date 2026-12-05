@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# tmux-dotbar 右側: dev の列ごとの状態 / 負荷 / メモリ / 時刻。
+# tmux-dotbar 右側: dev の列ごとの状態 / 負荷 / メモリ / 日付。
+# 時刻は tmux.conf 側で tmux 自身の %H:%M として続けて描く（このスクリプトの出力は status-interval ごとに
+# 作り直されるため、ここで時刻を出すと最大でその間隔ぶん遅れる。日付と曜日は 1 日 1 回しか変わらないのでここで出す）
 # 背景色で塗ったカプセル記号（旧デザイン）は GNOME Terminal(VTE) で上端が欠けて
 # 描画される既知の不具合があったため廃止し、前景色のテキスト＋アイコンと
 # 通常の罫線文字（│）区切りだけで表現する（starship.toml と揃えた方針）。
@@ -20,6 +22,7 @@ C_PURPLE="#c678dd"
 C_CYAN="#56b6c2"
 C_MUTED="#5c6370"
 C_FG="#dcdfe4"
+C_RED="#e06c75"
 C_ON="#98c379"     # CLI 稼働中のドット色
 C_OFF="#5c6370"    # シェルに戻った（停止）のドット色
 C_ALERT="#e06c75"   # メーターの高負荷
@@ -82,11 +85,17 @@ load="$(cut -d' ' -f1 /proc/loadavg 2>/dev/null || echo '?')"
 # 負荷はコア数で割って使用率に揃える（load 1.0 の重さはコア数で変わるため）
 load_percent="$(awk -v l="$load" -v n="$(nproc 2>/dev/null || echo 1)" 'BEGIN {printf("%d", l*100/n)}')"
 mem_percent="$(awk '/MemTotal/ {t=$2} /MemAvailable/ {a=$2} END {if (t>0) printf("%d",(t-a)*100/t); else print 0}' /proc/meminfo 2>/dev/null)"
-read -r day weekday time < <(date '+%m/%d %w %H:%M')
-clock="${day}(${WEEKDAYS[$weekday]}) ${time}"
+read -r day weekday < <(date '+%m/%d %w')
+# 曜日は土曜を青・日曜を赤にする（カレンダーの慣習）
+case "$weekday" in
+  6) weekday_color="$C_BLUE" ;;
+  0) weekday_color="$C_RED" ;;
+  *) weekday_color="$C_FG" ;;
+esac
 
 out="${out}$(seg "$C_BLUE" "${I_CPU} ")$(meter "$load_percent" "$C_BLUE" 4 '▮' '▯')$(seg "$C_BLUE" " ${load}")$(sep)"
-out="${out}$(seg "$C_PURPLE" "${I_MEM} ")$(meter "$mem_percent" "$C_PURPLE" 5 '▰' '▱')$(seg "$C_PURPLE" " ${mem_percent}%")$(sep)"
-out="${out}$(seg "$C_CYAN" "${I_CLOCK} ${clock}")"
+out="${out}$(seg "$C_PURPLE" "${I_MEM} ")$(meter "$mem_percent" "$C_PURPLE" 5 '▰' '▱')$(seg "$C_PURPLE" " ${mem_percent}%")"
+# 日時は太い区切り（┃）で他と分け、フルスクリーン時の時計としてひと目で読めるようにする
+out="${out}  #[fg=${C_MUTED}]┃#[default] $(seg "$C_CYAN" "${I_CLOCK}") #[fg=${C_MUTED}]${day}#[default] $(seg "$weekday_color" "${WEEKDAYS[$weekday]}")  "
 
-printf '%s ' "${out}"
+printf '%s' "${out}"
