@@ -56,14 +56,32 @@ is_verify_command() {
   return 1
 }
 
-# push の宛先に保護対象のブランチがあれば、その名前を出して 0 を返す。
-# 宛先を書かない push は、今のブランチの上流（無ければ今のブランチ名）に送るものとみなす（push.default の既定に合わせた近似）
+# git のサブコマンドとしての push（`git -C x push` は含め、`git stash push` は含めない）
+GIT_PUSH_RE='\bgit\b([[:space:]]+-[^[:space:]]+([[:space:]]+[^-[:space:]][^[:space:]]*)?)*[[:space:]]+push\b'
+
+# コマンド中の push の宛先に保護対象のブランチがあれば、その名前を出して 0 を返す。
+# 改行と ; & | で区切った各部分の push をそれぞれ判定する（どれか 1 つでも当たれば拒否）
 protected_push_target() {
-  local root="$1" command="$2" args=() positional=() arg ref upstream
-  read -ra args <<<"$(sed -E 's/.*\bgit\b.*\bpush\b//; s/[;&|].*//' <<<"$command")"
+  local root="$1" command="$2" part
+  while IFS= read -r part; do
+    grep -qE "$GIT_PUSH_RE" <<<"$part" || continue
+    push_part_target "$root" "$(sed -E "s/.*${GIT_PUSH_RE}//" <<<"$part")" && return 0
+  done < <(tr ';&|' '\n\n\n' <<<"$command")
+  return 1
+}
+
+# push の引数（push より後ろ）から宛先を判定する。宛先を書かない push は、今のブランチの上流（無ければ今の
+# ブランチ名）に送るものとみなす（push.default の既定に合わせた近似。上流はプロジェクト直下のリポジトリで見る）
+push_part_target() {
+  local root="$1" args=() positional=() arg ref upstream skip_next=0 tags=0
+  read -ra args <<<"$2"
   for arg in "${args[@]}"; do
+    if [ "$skip_next" = 1 ]; then skip_next=0; continue; fi
     case "$arg" in
       --all | --mirror | --branches) echo "全ブランチ"; return 0 ;;
+      --tags) tags=1 ;;
+      # 値を次の引数に取るオプション（値を位置引数と数えないため）
+      -o | --push-option | --repo | --receive-pack | --exec) skip_next=1 ;;
       -*) ;;
       *) positional+=("$arg") ;;
     esac
@@ -78,6 +96,8 @@ protected_push_target() {
     done
     return 1
   fi
+  # 宛先なしの --tags はタグだけを送る
+  [ "$tags" = 1 ] && return 1
   upstream="$(git -C "$root" rev-parse --abbrev-ref --symbolic-full-name '@{upstream}' 2>/dev/null || true)"
   ref="${upstream#*/}"
   [ -n "$ref" ] || ref="$(git -C "$root" branch --show-current 2>/dev/null || true)"

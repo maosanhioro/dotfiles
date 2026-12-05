@@ -124,6 +124,18 @@ assert_eq "--all は拒否" "$(decision "$(run_check bash-guard "$work" 'git pus
 assert_eq "宛先を書かなければ今のブランチ（main）とみなして拒否" "$(decision "$(run_check bash-guard "$main" 'git push')")" deny
 assert_eq "作業ブランチへの push は確認のまま" "$(decision "$(run_check bash-guard "$work" 'git push -u origin work')")" ask
 assert_eq "宛先を書かない作業ブランチからの push は確認のまま" "$(decision "$(run_check bash-guard "$work" 'git push')")" ask
+assert_eq "main:main も拒否" "$(decision "$(run_check bash-guard "$work" 'git push origin main:main')")" deny
+assert_eq "--delete main も拒否" "$(decision "$(run_check bash-guard "$work" 'git push origin --delete main')")" deny
+assert_eq ":main（削除）も拒否" "$(decision "$(run_check bash-guard "$work" 'git push origin :main')")" deny
+assert_eq "git -C x push origin main も拒否" "$(decision "$(run_check bash-guard "$work" 'git -C sub push origin main')")" deny
+assert_eq "2 行目の push も見る" "$(decision "$(run_check bash-guard "$work" "$(printf 'git fetch\ngit push origin main')")")" deny
+assert_eq "cd の次の行の push も見る" "$(decision "$(run_check bash-guard "$work" "$(printf 'cd sub\ngit push origin main')")")" deny
+assert_eq "1 行に 2 つの push があれば両方見る" "$(decision "$(run_check bash-guard "$work" 'git push origin main && git push origin work')")" deny
+assert_eq "-o の値を宛先と数えない（main から宛先なし）" "$(decision "$(run_check bash-guard "$main" 'git push -o ci.skip origin')")" deny
+assert_eq "feature/main は保護対象ではない" "$(decision "$(run_check bash-guard "$work" 'git push origin feature/main')")" ask
+assert_eq "main-fix は保護対象ではない" "$(decision "$(run_check bash-guard "$work" 'git push origin main-fix')")" ask
+assert_eq "main での git stash push は拒否しない" "$(decision "$(run_check bash-guard "$main" 'git stash push -m x')")" ask
+assert_eq "宛先なしの --tags はタグだけなので拒否しない" "$(decision "$(run_check bash-guard "$main" 'git push --tags')")" ask
 unset DEV_DENY_PROTECTED_PUSH
 assert_eq "引用符の外の force push は拒否のまま" "$(decision "$(run_check bash-guard "$work" 'git push -f origin "work"')")" deny
 teardown_sandbox
