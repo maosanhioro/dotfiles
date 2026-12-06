@@ -167,3 +167,31 @@
   `--tags` はタグだけを送るので対象外。サブシェルの括弧と行末の `\` による行の継続も扱う
 - 近似の限界: 上流の推定はプロジェクト直下のリポジトリで見る（`git -C 別の場所 push` で宛先を書かないときは外れうる）。
   引用符で包んだ宛先（`git push origin "main"`）は、ほかの判定と同じく引用符の中をデータとして消すため見えない
+
+### サブエージェントの構成の見直し（2026-12-06）
+
+「AI 社員」型（職名ごとのサブエージェント群）に効果があるかを、論文・ベンダーの公開情報・実務家の報告で調べた。
+- 分かったこと（調査ノートはこのマシンの `~/research/`。リポジトリには入れていないので、主な出典をここに書く）:
+  - 職名・役割の宣言だけでは正確さは上がらない
+    - Zheng ほか「When "A Helpful Assistant" Is Not Really Helpful」（EMNLP 2024 Findings）https://arxiv.org/abs/2311.10054
+    - Basil ほか「Prompting Science Report 4: Expert Personas Don't Improve Factual Accuracy」（2025-12）
+      https://arxiv.org/abs/2512.05858
+  - マルチエージェントの失敗は反復・終了判断・検証の不備が中心で、役割を守らない失敗は少ない
+    - Cemri ほか「Why Do Multi-Agent LLM Systems Fail?」（MAST）https://arxiv.org/abs/2503.13657
+  - 効くのは文脈の分離・外部の材料のある独立レビュー・並列化（独立した作業のときだけ）。順番に進める作業を分けると悪化する
+    - Kim ほか「Towards a Science of Scaling Agent Systems」https://arxiv.org/abs/2512.08296
+  - トークン消費はチャットの約 15 倍（Anthropic の multi-agent research system。Opus 4 単体比で品質 +90.2%）
+    https://www.anthropic.com/engineering/multi-agent-research-system
+- 決めたこと: サブエージェントは reviewer と researcher の 2 つのまま増やさない。プロジェクト単位の並列は tmux の列で
+  すでにできており、完了の定義と権限は hooks で機械的に強制しているため、役割群が補う弱点が無い
+  - reviewer: 役割の宣言を外し、文脈の分離・検証の結果・チェックリストで組み立てる形にした。検証コマンドを自分で実行
+    できないことが多いので、呼び出し側が検証の結果を渡す（AGENTS.md の完了の定義に追記）。モデルは opus のまま
+    （軽いモデルのレビュアーは同じモデルのレビューを上回らなかった。小規模・単一著者の研究 https://arxiv.org/abs/2610.01471 ）
+  - researcher: haiku のまま。設計の判断に使う重い調査だけ、呼び出し時に sonnet 以上を指定する（description に書いた運用。
+    強制する仕組みは無い）
+  - 探索は組み込みの Explore を使い、自作しない
+- 採らなかった案: 職名のエージェント群、計画→実装→テストの分業、agent teams の常用、公開エージェント集の導入。
+  条件付きの候補として「検証コマンドを走らせて失敗の要約だけ返す役」は、検証の出力が本体の文脈を圧迫していると
+  確かめられたときに、まず出力を短くするスクリプトで足りないかを試してから考える
+- 保留: サブエージェントの入れ子の深さを 1 に制限する環境変数（`CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH`）は、組み込みの
+  エージェントやスキルへの影響を確かめていないため入れていない
