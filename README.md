@@ -266,9 +266,11 @@ Codex / Copilot の CLI 本体と `~/.codex/config.toml` は撤去でも消し�
 | `~/.claude/CLAUDE.md` | `agents/AGENTS.md` | シンボリックリンク |
 | `~/.claude/agents/reviewer.md` / `researcher.md` | `agents/claude/agents/` | シンボリックリンク（1 ファイルずつ。手で置いた定義は残る） |
 | `~/.claude/plugins-optional.md` | `agents/claude/plugins-optional.md` | プロジェクトごとに入れる拡張の候補一覧（作業が当てはまると Claude が導入を提案する） |
+| `~/.claude/keybindings.json` | `agents/claude/keybindings.json` | Claude Code のキー割り当て（会話のスクロールを tmux と同じ `Alt-u` / `Alt-n` に） |
 | `~/.config/git/hooks` | `git/hooks` | シンボリックリンク（`~/.gitconfig` の `core.hooksPath`） |
 | `~/.claude/settings.json` の `hooks` | `agents/claude/hooks.json` | **キー単位で置き換え**（他の設定は触らない） |
 | `~/.claude/settings.json` の `permissions` | `agents/claude/permissions.json` | **追記と削除のみ**（`allow` / `ask` / `deny` を足し、`remove`（旧い書き方）を allow と deny から消す。手で足したルールは残る） |
+| `~/.claude/settings.json` の `wheelScrollAccelerationEnabled` | （`scripts/install.sh` に直書き） | **常に false に上書き**（タッチパッドで一気に流れるのを止める。手で true にしても install で戻る） |
 | Claude Code プラグイン（user スコープ） | `agents/claude/plugins.txt` | **未導入のものだけ導入**（`claude plugin install`。一覧から消しても自動では外さず、doctor が警告する） |
 
 リンク先に実ファイル・実ディレクトリがあると、install は `<名前>.bak.<日時>` に退避してからリンクを張る
@@ -440,6 +442,7 @@ dotfiles/
 │   ├── claude/agents/              # サブエージェント（reviewer / researcher）
 │   ├── claude/plugins.txt          # user スコープで入れる Claude Code プラグインの一覧
 │   ├── claude/plugins-optional.md  # プロジェクトごとに入れる拡張の候補一覧
+│   ├── claude/keybindings.json     # Claude Code のキー割り当て（会話のスクロール）
 │   └── templates/       # dev init 用テンプレート
 ├── shell/common.sh      # bash / zsh 共通のエイリアス・関数（二重管理を防ぐ）
 ├── zsh/zshrc            # メインシェル設定 + starship.toml（プロンプト）
@@ -484,6 +487,10 @@ install・uninstall・doctor・README が食い違わないよう、次をまと
 ペイン上端には番号（アクティブは青）・プロジェクト名と状態（dev の列）またはタイトル・作業ディレクトリ・git ブランチ
 （黄 `*` は未コミットの変更あり）を出す（`tmux/pane-info.sh`）。
 ペインの枠は通常は青（アクティブ）で、コピーモード中はシアン、同期入力中は全ペインが赤になる。
+Claude Code は全画面（代替画面）で描くため、tmux には履歴が残らず、スクロールは Claude Code 自身がする。
+キーは `agents/claude/keybindings.json`（`~/.claude/keybindings.json` へリンク）で tmux と同じ `Alt-u` / `Alt-n` に割り当て、
+タッチパッドで速く動かすと一気に流れる加速は install が settings.json の `wheelScrollAccelerationEnabled: false` で切る。
+1 回あたりの量は Claude Code の `/scroll-speed` で変えられる。shell のペインのタッチパッドは 1 回 2 行（tmux の既定は 5 行）。
 列のドットは、緑 ● 作業中 / 緑 ○ 入力待ち / 橙 ● 承認待ち / 灰 ● シェルに戻った（「列の見出しと通知」参照）。
 
 | キー | 動作 |
@@ -492,6 +499,11 @@ install・uninstall・doctor・README が食い違わないよう、次をまと
 | prefix + `\|` / `-` | 水平 / 垂直分割 |
 | prefix + `H/J/K/L` | ペインリサイズ |
 | prefix + `z` | ペインズーム（狭い画面で単独表示） |
+| `Alt-u` / `Alt-n` | 半画面 上 / 下にスクロール（AHK の Page up と同じキー）。Claude Code のペインでは Claude Code 自身が、shell のペインでは tmux のコピーモードがスクロールする（一番下まで戻ると自動で抜ける） |
+| コピーモードで `Ctrl-p` / `Ctrl-n` | 1 行 上 / 下 |
+| コピーモードで `{` / `}` | 前 / 次のプロンプト（`❯` の行）へ |
+| コピーモードで `Alt-<` / `Alt->`・`Ctrl-g` | 先頭へ / 抜ける |
+| Claude Code で `Ctrl-o` → `{` / `}` | 前 / 次の自分の入力へ（Claude Code の閲覧モード。`/` で検索、`q` で戻る） |
 | prefix + `C` | dev の列（Claude Code と shell）をまとめて閉じる（確認あり） |
 | prefix + `y` | 画面の行を fzf で拾う（**試用中**。Enter で同じ列の shell ペインへ入力 / `Ctrl-Y` でコピーのみ / `Tab` で複数選択） |
 | prefix + `u` | 画面の URL を fzf で拾う（**試用中**。Enter でブラウザを開く / `Ctrl-Y` でコピーのみ。WSL は explorer.exe 経由） |

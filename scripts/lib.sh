@@ -48,6 +48,7 @@ LINKS=(
   "$HOME/.local/bin/tmux-pane-info|tmux/pane-info.sh"
   "$HOME/.claude/CLAUDE.md|agents/AGENTS.md"
   "$HOME/.claude/plugins-optional.md|agents/claude/plugins-optional.md"
+  "$HOME/.claude/keybindings.json|agents/claude/keybindings.json"
   # サブエージェントは 1 ファイルずつ張る（~/.claude/agents に手で置いた定義を残すため）
   "$HOME/.claude/agents/reviewer.md|agents/claude/agents/reviewer.md"
   "$HOME/.claude/agents/researcher.md|agents/claude/agents/researcher.md"
