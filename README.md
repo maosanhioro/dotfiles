@@ -82,7 +82,9 @@ Claude Code の hooks から `dev hook` を呼び、列の見出しとステー�
 | 停止 | Claude Code が終わってシェルに戻った | 灰「停止」 | 灰 ● | なし |
 
 通知の題名はプロジェクト名（どの列が呼んでいるか分かるように）。Ubuntu は `notify-send`、
-WSL は Windows の `powershell.exe` でトースト通知を出す。
+WSL は Windows の `powershell.exe` でトースト通知を出す。利用上限で止まったとき（StopFailure）も承認待ちと同じく通知する。
+Ubuntu では、入力待ちは約 5 秒のバナーだけで通知リストに残さない。承認待ちと利用上限は気づくまで消えないが、
+前の通知を置き換えてプロジェクトごとに 1 件へまとめる（通知 ID は `$XDG_RUNTIME_DIR/dev-notify-*.id`）。
 
 ## プロジェクト間の連絡（dev board）
 

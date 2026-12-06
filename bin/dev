@@ -350,11 +350,47 @@ WIN_POWERSHELL="/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe"
 desktop_notify() {
   local urgency="$1" title="$2" body="$3"
   if command -v notify-send >/dev/null 2>&1; then
-    notify-send -u "$urgency" "$title" "$body" 2>/dev/null || true
+    if [ "$urgency" = critical ]; then
+      notify_replacing "$urgency" "$title" "$body"
+    else
+      # GNOME は transient でない通知を通知リストに残し続けるため、バナーだけにする。
+      # --transient は libnotify 0.8 以降にしかないので、標準のヒントで渡す
+      notify-send -a dev -u "$urgency" -t 5000 --hint int:transient:1 "$title" "$body" >/dev/null 2>&1 || true
+    fi
     return 0
   fi
   [ -x "$WIN_POWERSHELL" ] || return 0
   notify_windows "$title" "$body"
+}
+
+# critical は気づくまで残すのが正しい（GNOME も自動では消さない）。発火のたびに増えないよう、
+# 前回の通知 ID を置き換えてタイトル（プロジェクト）ごとに 1 件へ畳む。
+# ID は再起動で消えてよい一時情報なので XDG_RUNTIME_DIR に置く
+notify_replacing() {
+  local urgency="$1" title="$2" body="$3" dir id_file id="" new_id tmp
+  dir="${XDG_RUNTIME_DIR:-/tmp}"
+  # 日本語などがすべて _ になって別タイトルとぶつからないよう、元の文字列の cksum も付ける
+  id_file="$dir/dev-notify-$(printf '%s' "$title" | tr -c 'A-Za-z0-9._-' '_')-$(printf '%s' "$title" | cksum | cut -d' ' -f1).id"
+  # /tmp に落ちたときに他人が置いたファイルを読まないよう、自分のものだけ使う
+  if [ -f "$id_file" ] && [ -O "$id_file" ]; then
+    id="$(head -c 32 "$id_file" 2>/dev/null || true)"
+  fi
+  [[ "$id" =~ ^[0-9]+$ ]] || id=0
+  # 古い ID を通知サーバーが受け付けない実装に備え、失敗したら新規（-r 0）で出し直して ID を取り直す
+  if ! new_id="$(notify-send -a dev -u "$urgency" -p -r "$id" "$title" "$body" 2>/dev/null)" &&
+    { [ "$id" = 0 ] || ! new_id="$(notify-send -a dev -u "$urgency" -p -r 0 "$title" "$body" 2>/dev/null)"; }; then
+    # -p / -r の無い古い libnotify では、畳まずに出すだけにする
+    notify-send -a dev -u "$urgency" "$title" "$body" >/dev/null 2>&1 || true
+    return 0
+  fi
+  [[ "$new_id" =~ ^[0-9]+$ ]] || return 0
+  # 一時ファイルからの mv にして、置かれていたシンボリックリンクの先へ書かないようにする
+  tmp="$(mktemp "$dir/dev-notify.XXXXXX" 2>/dev/null)" || return 0
+  if printf '%s\n' "$new_id" >"$tmp" 2>/dev/null && mv -f "$tmp" "$id_file" 2>/dev/null; then
+    return 0
+  fi
+  rm -f "$tmp" 2>/dev/null || true
+  return 0
 }
 
 # 文字列は base64 で渡して PowerShell 側で復号する。理由文などに引用符が入っても
