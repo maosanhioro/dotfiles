@@ -11,8 +11,8 @@
       "bindings": {
         "alt+p": "scroll:halfPageUp",
         "alt+n": "scroll:halfPageDown",
-        "alt+k": "scroll:lineUp",
-        "alt+j": "scroll:lineDown"
+        "alt+<": "scroll:top",
+        "alt+>": "scroll:bottom"
       }
     }
   ]

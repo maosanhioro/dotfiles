@@ -5,6 +5,7 @@ set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 command -v tmux >/dev/null 2>&1 || { echo "tmux が無いため scroll のテストを飛ばします"; exit 0; }
+command -v perl >/dev/null 2>&1 || { echo "perl が無いため scroll のテストを飛ばします（キーの記録に使う）"; exit 0; }
 
 SCROLL="$REPO_DIR/tmux/scroll.sh"
 setup_sandbox
@@ -13,15 +14,26 @@ mkdir -p "$TMUX_TMPDIR" "$SANDBOX/bin"
 unset TMUX TMUX_PANE
 trap 'tmux kill-server 2>/dev/null || true; teardown_sandbox' EXIT
 
-# 受け取ったキーを cat -v で記録するペインを作る。name はペインのコマンド名（claude なら Claude Code とみなされる）、
+# 受け取ったキーを cat -v の表記（ESC は ^[）で記録する。プロセス名（$0）を差し替えて、
+# tmux の pane_current_command に任意の名前を出す。cat を別名で複製する方法は、
+# マルチコール版の coreutils（Rust 版。Ubuntu 26.04 で確認）が実行ファイル名で動作を選ぶため使えない
+cat >"$SANDBOX/bin/record-keys" <<'PERL'
+$0 = shift;
+$| = 1;
+while (sysread(STDIN, my $c, 1)) {
+  my $o = ord $c;
+  print $o == 127 ? '^?' : ($o < 32 && $o != 9 && $o != 10) ? '^' . chr($o + 64) : $c;
+}
+PERL
+
+# 受け取ったキーを記録するペインを作る。name はペインのコマンド名（claude なら Claude Code とみなされる）、
 # screen が alt なら全画面（代替画面）に入る。ペイン ID を返す
 recording_pane() {
   local name="$1" screen="$2" log="$SANDBOX/$3.log" enter=""
-  cp "$(command -v cat)" "$SANDBOX/bin/$name"
   [ "$screen" = alt ] && enter='printf "\033[?1049h";'
   : >"$log"
   tmux new-session -d -P -F '#{pane_id}' -x 80 -y 40 \
-    "seq 200; $enter stty raw -echo; exec '$SANDBOX/bin/$name' -v >'$log'"
+    "seq 200; $enter stty raw -echo; exec perl '$SANDBOX/bin/record-keys' '$name' >'$log'"
 }
 
 # ペインがキーを読み始めるまで、または送ったキーが記録されるまで待つ
@@ -33,12 +45,16 @@ claude="$(recording_pane claude alt claude)"
 settle
 bash "$SCROLL" "$claude" up
 settle
-assert_eq "Claude Code には 1 行スクロールのキー（Alt+k、1 回 3 行）を半画面ぶん（20 行 → 6 回）送る" \
-  "$(keys_of claude | grep -o '\^\[k' | wc -l)" 6
+assert_eq "Claude Code には押したキー（半ページスクロールに割り当てた Alt+p）を 1 回だけ渡す" "$(keys_of claude)" "^[p"
 : >"$SANDBOX/claude.log"
 bash "$SCROLL" "$claude" down
 settle
-assert_eq "下向きも同じ" "$(keys_of claude | grep -o '\^\[j' | wc -l)" 6
+assert_eq "下向きも同じ（Alt+n）" "$(keys_of claude)" "^[n"
+: >"$SANDBOX/claude.log"
+bash "$SCROLL" "$claude" top
+bash "$SCROLL" "$claude" bottom
+settle
+assert_eq "先頭・最新へは押したキー（Alt+< / Alt+>）を渡す" "$(keys_of claude)" "^[<^[>"
 : >"$SANDBOX/claude.log"
 bash "$SCROLL" "$claude" prompt
 settle
@@ -50,31 +66,16 @@ settle
 assert_eq "Claude Code のペインでもコピーモード中はキーを送らず、コピーモードで動かす" \
   "$(keys_of claude)|$(tmux display-message -p -t "$claude" '#{pane_in_mode}')" "|1"
 
-# 会話 29 行・入力欄（罫線で挟む）・ステータス行の画面。会話の表示領域の半分（14 行 → 4 回）だけ送る
-: >"$SANDBOX/framed.log"
-framed="$(tmux new-session -d -P -F '#{pane_id}' -x 80 -y 40 \
-  "printf '\033[?1049h'; seq 29; printf '────\n❯\n────\nstatus\n'; stty raw -echo; exec '$SANDBOX/bin/claude' -v >'$SANDBOX/framed.log'")"
-settle
-bash "$SCROLL" "$framed" up
-settle
-assert_eq "Claude Code の会話の表示領域（入力欄の罫線より上）の半分を送る" "$(keys_of framed | grep -o '\^\[k' | wc -l)" 4
-
-# 罫線が上の方にしか無い（表示領域がペインの 1/3 未満になる）ときはペインの高さの半分（20 行 → 6 回）
-: >"$SANDBOX/top.log"
-top="$(tmux new-session -d -P -F '#{pane_id}' -x 80 -y 40 \
-  "printf '\033[?1049h'; seq 3; printf '────\nx\n────\n'; stty raw -echo; exec '$SANDBOX/bin/claude' -v >'$SANDBOX/top.log'")"
-settle
-bash "$SCROLL" "$top" up
-settle
-assert_eq "罫線が上の方にしか無ければペインの高さの半分を送る" "$(keys_of top | grep -o '\^\[k' | wc -l)" 6
-
 other="$(recording_pane nvim alt nvim)"
 settle
 bash "$SCROLL" "$other" up
 bash "$SCROLL" "$other" down
 bash "$SCROLL" "$other" prompt
 settle
-assert_eq "他の全画面アプリには押したキーをそのまま渡す" "$(keys_of nvim)" "^[p^[n^[i"
+bash "$SCROLL" "$other" top
+bash "$SCROLL" "$other" bottom
+settle
+assert_eq "他の全画面アプリには押したキーをそのまま渡す" "$(keys_of nvim)" "^[p^[n^[i^[<^[>"
 
 shell="$(recording_pane zsh normal shell)"
 settle
@@ -87,6 +88,15 @@ assert_eq "上向きはコピーモードに入って半画面ぶん上へ" \
   "$(tmux display-message -p -t "$shell" '#{pane_in_mode} #{scroll_position}')" "1 20"
 bash "$SCROLL" "$shell" down
 assert_eq "一番下まで戻るとコピーモードを抜ける" "$(tmux display-message -p -t "$shell" '#{pane_in_mode}')" 0
+bash "$SCROLL" "$shell" top
+assert_eq "shell のペインの Alt+< はコピーモードで一番古い履歴へ" \
+  "$(tmux display-message -p -t "$shell" '#{pane_in_mode} #{scroll_position}')" "1 $(tmux display-message -p -t "$shell" '#{history_size}')"
+bash "$SCROLL" "$shell" bottom
+assert_eq "Alt+> でコピーモードを抜けて最新へ" "$(tmux display-message -p -t "$shell" '#{pane_in_mode}')" 0
+: >"$SANDBOX/shell.log"
+bash "$SCROLL" "$shell" bottom
+settle
+assert_eq "コピーモードでなければ Alt+> はキーを shell に渡す" "$(keys_of shell)" "^[>"
 
 prompts="$(tmux new-session -d -P -F '#{pane_id}' -x 80 -y 40 "printf '❯ first\n1\n❯ second\n2\n❯ '; exec sleep 600")"
 settle
