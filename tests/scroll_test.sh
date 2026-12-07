@@ -54,7 +54,7 @@ assert_eq "下向きも同じ（Alt+n）" "$(keys_of claude)" "^[n"
 bash "$SCROLL" "$claude" top
 bash "$SCROLL" "$claude" bottom
 settle
-assert_eq "先頭・最新へは押したキー（Alt+< / Alt+>）を渡す" "$(keys_of claude)" "^[<^[>"
+assert_eq "先頭・最新へは Claude Code 既定の Ctrl+Home / Ctrl+End を送る" "$(keys_of claude)" "^[[1;5H^[[1;5F"
 : >"$SANDBOX/claude.log"
 bash "$SCROLL" "$claude" prompt
 settle

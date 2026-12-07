@@ -268,7 +268,7 @@ Codex / Copilot の CLI 本体と `~/.codex/config.toml` は撤去でも消し�
 | `~/.claude/CLAUDE.md` | `agents/AGENTS.md` | シンボリックリンク |
 | `~/.claude/agents/reviewer.md` / `researcher.md` | `agents/claude/agents/` | シンボリックリンク（1 ファイルずつ。手で置いた定義は残る） |
 | `~/.claude/plugins-optional.md` | `agents/claude/plugins-optional.md` | プロジェクトごとに入れる拡張の候補一覧（作業が当てはまると Claude が導入を提案する） |
-| `~/.claude/keybindings.json` | `agents/claude/keybindings.json` | Claude Code のキー割り当て（会話のスクロール。`Alt-p` / `Alt-n` を半ページ、`Alt-<` / `Alt->` を先頭・最新へ） |
+| `~/.claude/keybindings.json` | `agents/claude/keybindings.json` | Claude Code のキー割り当て（会話のスクロール。`Alt-p` / `Alt-n` を半ページへ。先頭・最新へは tmux が既定の `Ctrl-Home` / `Ctrl-End` を送る） |
 | `~/.config/git/hooks` | `git/hooks` | シンボリックリンク（`~/.gitconfig` の `core.hooksPath`） |
 | `~/.claude/settings.json` の `hooks` | `agents/claude/hooks.json` | **キー単位で置き換え**（他の設定は触らない） |
 | `~/.claude/settings.json` の `permissions` | `agents/claude/permissions.json` | **追記と削除のみ**（`allow` / `ask` / `deny` を足し、`remove`（旧い書き方）を allow と deny から消す。手で足したルールは残る） |

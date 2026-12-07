@@ -10,9 +10,7 @@
       "context": "Scroll",
       "bindings": {
         "alt+p": "scroll:halfPageUp",
-        "alt+n": "scroll:halfPageDown",
-        "alt+<": "scroll:top",
-        "alt+>": "scroll:bottom"
+        "alt+n": "scroll:halfPageDown"
       }
     }
   ]

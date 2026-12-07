@@ -3,8 +3,8 @@
 #   tmux-scroll <pane_id> up|down   見えている範囲の半分を動かす（shell は 1 行ずつ小刻みに、Claude Code は Claude Code の半ページ）
 #   tmux-scroll <pane_id> prompt    前の自分の入力（プロンプト）へ飛ぶ
 #   tmux-scroll <pane_id> top|bottom  遡れる範囲の先頭へ / 最新（一番下）へ戻る
-# Claude Code は全画面（代替画面）で tmux に履歴を残さず自分でスクロールするので、押したキーをそのまま渡す
-# （agents/claude/keybindings.json で Claude Code の半ページスクロール・先頭・末尾に割り当ててある）。
+# Claude Code は全画面（代替画面）で tmux に履歴を残さず自分でスクロールするので、Claude Code のキーを送る
+# （上下は押したキーを渡し、agents/claude/keybindings.json の半ページスクロールで動く。先頭・最新は Ctrl+Home / Ctrl+End）。
 # nvim など他の全画面アプリには押したキーをそのまま渡し、shell のペインとコピーモード中は tmux のコピーモードで動かす。
 set -u
 
@@ -38,6 +38,14 @@ lines=$((height / 2))
 # 半ページは Claude Code が表示領域から計算するので環境によらずそろう見込み（WSL では未実測）
 claude_pass_key() {
   tmux send-keys -t "$pane" "$pressed_key" 2>/dev/null || true
+}
+
+# 先頭・最新は Claude Code 既定の Ctrl+Home / Ctrl+End を送る。keybindings.json の alt+< / alt+> は
+# 送っても画面が動かなかった（実測。原因は未確認で、ESC < を alt+< として受け取っていないと推測）
+claude_edge() {
+  local key=C-End
+  [ "$1" = top ] && key=C-Home
+  tmux send-keys -t "$pane" "$key" 2>/dev/null || true
 }
 
 copy_mode_scroll() {
@@ -97,9 +105,9 @@ else
   target=copy_mode
 fi
 
-# Claude Code は上下・先頭・最新とも、押したキーを渡せば keybindings.json の割り当てで動く
 case "$target:$action" in
   claude:prompt) claude_prompt ;;
+  claude:top | claude:bottom) claude_edge "$action" ;;
   claude:*) claude_pass_key ;;
   *:up | *:down) copy_mode_scroll "$action" ;;
   *:prompt) copy_mode_prompt ;;
