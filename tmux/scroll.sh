@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # tmux の Alt+u / Alt+n / Alt+i から呼ぶスクロール操作（tmux.conf の「スクロール」参照）。
-#   tmux-scroll <pane_id> up|down   半画面ぶんを 1 行ずつ小刻みに動かす（一気に飛ばず、目で追える）
+#   tmux-scroll <pane_id> up|down   見えている範囲の半分を 1 行ずつ小刻みに動かす（一気に飛ばず、目で追える）
 #   tmux-scroll <pane_id> prompt    前の自分の入力（プロンプト）へ飛ぶ
 # Claude Code は全画面（代替画面）で tmux に履歴を残さず自分でスクロールするので、Claude Code のキーを送る。
 # nvim など他の全画面アプリには押したキーをそのまま渡し、shell のペインとコピーモード中は tmux のコピーモードで動かす。
@@ -26,14 +26,29 @@ TRANSCRIPT_DELAY=0.15
 IFS=' ' read -r alternate height in_mode command < <(
   tmux display-message -p -t "$pane" '#{alternate_on} #{pane_height} #{pane_in_mode} #{pane_current_command}'
 )
+# shell のペイン・コピーモードで動かす行数（Claude Code は claude_viewport で測る）
 lines=$((height / 2))
+
+# Claude Code の会話の表示領域の高さ。入力欄は上下を ─ の罫線で挟まれているので、
+# 画面の下から 2 本目の罫線より上を会話の表示領域とみなす。見つからない（確認ダイアログの表示中など）・
+# ペインの 1/3 未満（会話の中の区切り線を拾った等）のときはペインの高さを使う
+claude_viewport() {
+  local rows
+  rows="$(tmux capture-pane -p -t "$pane" | awk '/^─/ { n++; prev = last; last = NR } END { if (n >= 2) print prev - 1 }')"
+  if [ -n "$rows" ] && [ "$rows" -ge $((height / 3)) ]; then
+    echo "$rows"
+  else
+    echo "$height"
+  fi
+}
 
 # Claude Code 側の 1 行スクロールのキー（agents/claude/keybindings.json）。
 # Claude Code の既定のキーと重ならず、Ctrl を含まない（取りこぼしても入力欄の Ctrl+u 等にならない）ものを選んだ。
 # tmux の Alt+j/k（ペイン移動）とは別物: send-keys は tmux のキー割り当てを通らずにペインへ届く
 claude_scroll() {
-  local key=M-j i
+  local key=M-j i lines
   [ "$1" = up ] && key=M-k
+  lines=$(($(claude_viewport) / 2))
   for ((i = 0; i < lines; i++)); do
     tmux send-keys -t "$pane" "$key" 2>/dev/null || return 0
     sleep "$STEP_DELAY"

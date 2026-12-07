@@ -50,6 +50,24 @@ settle
 assert_eq "Claude Code のペインでもコピーモード中はキーを送らず、コピーモードで動かす" \
   "$(keys_of claude)|$(tmux display-message -p -t "$claude" '#{pane_in_mode}')" "|1"
 
+# 会話 29 行・入力欄（罫線で挟む）・ステータス行の画面。会話の表示領域の半分（14 行）だけ送る
+: >"$SANDBOX/framed.log"
+framed="$(tmux new-session -d -P -F '#{pane_id}' -x 80 -y 40 \
+  "printf '\033[?1049h'; seq 29; printf '────\n❯\n────\nstatus\n'; stty raw -echo; exec '$SANDBOX/bin/claude' -v >'$SANDBOX/framed.log'")"
+settle
+bash "$SCROLL" "$framed" up
+settle
+assert_eq "Claude Code の会話の表示領域（入力欄の罫線より上）の半分を送る" "$(keys_of framed | grep -o '\^\[k' | wc -l)" 14
+
+# 罫線が上の方にしか無い（表示領域がペインの 1/3 未満になる）ときはペインの高さの半分（20 行）
+: >"$SANDBOX/top.log"
+top="$(tmux new-session -d -P -F '#{pane_id}' -x 80 -y 40 \
+  "printf '\033[?1049h'; seq 3; printf '────\nx\n────\n'; stty raw -echo; exec '$SANDBOX/bin/claude' -v >'$SANDBOX/top.log'")"
+settle
+bash "$SCROLL" "$top" up
+settle
+assert_eq "罫線が上の方にしか無ければペインの高さの半分を送る" "$(keys_of top | grep -o '\^\[k' | wc -l)" 20
+
 other="$(recording_pane nvim alt nvim)"
 settle
 bash "$SCROLL" "$other" up
