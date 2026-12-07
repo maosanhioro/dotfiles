@@ -18,8 +18,12 @@ case "$action" in
     ;;
 esac
 
-# 1 行ごとの間隔（秒）。半画面（20 行前後）がおよそ 0.2〜0.3 秒で流れる
+# shell のペイン・コピーモードで 1 行ごとの間隔（秒）。半画面（20 行前後）がおよそ 0.2〜0.3 秒で流れる
 STEP_DELAY=0.008
+# Claude Code の 1 行スクロール（scroll:lineUp/lineDown）は 1 回で 3 行動く（既定の速さでの実測。/scroll-speed を変えると変わると推測）
+CLAUDE_LINES_PER_KEY=3
+# Claude Code に 1 回送るごとの間隔（秒）。1 回で 3 行動くので、shell より間を空けて同じくらいの時間で流す
+CLAUDE_STEP_DELAY=0.025
 # Claude Code が待つ時間（秒）。Ctrl+o で閲覧モードに切り替わるより先に { が届くと、入力欄に入ってしまう
 TRANSCRIPT_DELAY=0.15
 
@@ -46,12 +50,13 @@ claude_viewport() {
 # Claude Code の既定のキーと重ならず、Ctrl を含まない（取りこぼしても入力欄の Ctrl+u 等にならない）ものを選んだ。
 # tmux の Alt+j/k（ペイン移動）とは別物: send-keys は tmux のキー割り当てを通らずにペインへ届く
 claude_scroll() {
-  local key=M-j i lines
+  local key=M-j i presses
   [ "$1" = up ] && key=M-k
-  lines=$(($(claude_viewport) / 2))
-  for ((i = 0; i < lines; i++)); do
+  presses=$(($(claude_viewport) / 2 / CLAUDE_LINES_PER_KEY))
+  [ "$presses" -ge 1 ] || presses=1
+  for ((i = 0; i < presses; i++)); do
     tmux send-keys -t "$pane" "$key" 2>/dev/null || return 0
-    sleep "$STEP_DELAY"
+    sleep "$CLAUDE_STEP_DELAY"
   done
 }
 

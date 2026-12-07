@@ -491,8 +491,9 @@ install・uninstall・doctor・README が食い違わないよう、次をまと
 （黄 `*` は未コミットの変更あり）を出す（`tmux/pane-info.sh`）。
 ペインの枠は通常は青（アクティブ）で、コピーモード中はシアン、同期入力中は全ペインが赤になる。
 Claude Code は全画面（代替画面）で描くため、tmux には履歴が残らず、スクロールは Claude Code 自身がする。
-`Alt-p` / `Alt-n`（Emacs のカーソル上下に合わせた）は tmux が受け、`tmux/scroll.sh` が見えている範囲の半分を 1 行ずつ小刻みに送る（目安 0.2〜0.3 秒で、一気に飛ばず目で追える）。
+`Alt-p` / `Alt-n`（Emacs のカーソル上下に合わせた）は tmux が受け、`tmux/scroll.sh` が見えている範囲の半分を小刻みに送る（目安 0.2〜0.3 秒で、一気に飛ばず目で追える）。
 Claude Code では会話の表示領域（入力欄の罫線より上）の高さの半分、shell のペインではペインの高さの半分。
+Claude Code の 1 行スクロールは 1 回で 3 行動く（既定の速さでの実測）ので、送る回数は行数の 1/3。`/scroll-speed` を変えたら（量が変わると推測） `tmux/scroll.sh` の `CLAUDE_LINES_PER_KEY` も合わせる。
 Claude Code へは `agents/claude/keybindings.json`（`~/.claude/keybindings.json` へリンク）で 1 行スクロールに割り当てた
 `Alt-k` / `Alt-j` を送る（tmux が直接ペインへ送るので、ペイン移動の `Alt-j/k` とはぶつからない）。tmux の外で Claude Code を使うときは `Alt-p` / `Alt-n` が半画面ずつ動く。
 `Alt-p` に割り当てたため、Claude Code のモデル選択（既定の `Alt-p`）は `/model` で、zsh の `Alt-p`（履歴の前方一致検索）は `Ctrl-r` で代わりにする。
