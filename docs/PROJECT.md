@@ -244,7 +244,7 @@ user スコープで次の 2 つを定義する。各定義に、目的・入力
 - dotfiles に認証情報・API キー・トークンを入れない。
 - dotfiles に勤務先の名前・社内ホスト名・社内パス・勤務先固有の MCP 設定を入れない（それらは `~/.zshrc.local`、`--scope local`、各 WSL の中に置く）。
 - 掲示板・関係の宣言・計測の記録はリポジトリにコミットしない。
-- `plugins-optional.md` の手順（版固定・`--isolated`・deny）を外れた導入をしない。
+- `plugins-optional.md` の導入方針と手順（裏取り・版固定・`--isolated`・deny）を外れた導入をしない。
 - install は、手で足した Claude Code の設定や権限ルールを消さない（既存の挙動を維持）。
 
 ## 6. データの保存と削除
@@ -356,8 +356,7 @@ user スコープで次の 2 つを定義する。各定義に、目的・入力
 - Dynamic Workflows・Routines・`/goal`・Agent view 等の運用ルール化
 - agent teams の常用（使うときだけ、そのつど有効化）
 - 作業の束の保存・再現（`dev ws <名前>` のような仕組み）
-- Superpowers／Agent Skills の導入
-- `plugins-optional.md` への新たな拡張の追加
+- 裏取りのできていない拡張の導入（導入方針は `agents/claude/plugins-optional.md` の「導入方針」。2026-12-07 に「新たな拡張の追加をしない」から変更）
 - ターンごとの LLM レビュー
 - Notion 連携（別プロジェクト）
 

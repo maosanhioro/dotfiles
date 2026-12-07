@@ -1,6 +1,21 @@
-# プロジェクトごとに入れる Claude Code 拡張の候補
+# Claude Code 拡張の導入方針と、プロジェクトごとに入れる候補
 
-全環境共通のもの（`agents/claude/plugins.txt`、install が入れる）とは別に、**必要なプロジェクトにだけ**入れる候補。
+## 導入方針（2026-12-07）
+
+有用で、裏取りができた拡張は入れていく。裏取りとは次をすべて確かめたこと:
+出所（公式か、信頼できる作者か）、中身（実物を読む。フック・スクリプト・外部への通信・自動で入る依存の有無）、版を固定できること。
+検証の結果と、入れない判断をしたものはこのファイル末尾か docs/DESIGN.md に残す。
+
+置き場所は使う範囲で分ける。
+
+| 範囲 | 置き場所 |
+|---|---|
+| 全環境共通のプラグイン | `agents/claude/plugins.txt`（install が入れる） |
+| 全環境共通の単体スキル | `agents/claude/skills/<名前>/`（版を固定してコピー。出所・版・ライセンスは README の「スキル」） |
+| 必要なプロジェクトにだけ入れる候補 | 下の表 |
+
+## プロジェクトごとに入れる候補
+
 判定の根拠は 2026-11-23 の二段検証（Instagram リール由来の拡張55件。実物を clone してフック試行・strace 計測）。
 
 Claude への指示（agents/AGENTS.md から参照される）:
@@ -47,6 +62,8 @@ claude mcp add playwright --scope local -- npx @playwright/mcp@0.0.86 --isolated
 
 ## ここに載せないもの
 
-入れない判断をしたもの: Superpowers と Agent Skills（どちらか一方を全体で試す段階的な候補で、プロジェクト単位ではない）、
+入れない判断をしたもの（2026-11-23 時点。新しい裏取りがあれば見直してよい）:
+Superpowers と Agent Skills（どちらも Superpowers と並べて比べたスキル集。どちらか一方を全体で試す段階的な候補で、プロジェクト単位ではない。
+Anthropic 公式の個別スキルとは別物）、
 security-guidance（初回に約422MB の venv を版未固定で自動作成、毎ターン Opus でレビュー）、hookify、OpenAI Codex プラグイン、
 claude-mem、Agent Reach、explanatory-output-style。

@@ -267,7 +267,7 @@ Codex / Copilot の CLI 本体と `~/.codex/config.toml` は撤去でも消し�
 | --- | --- | --- |
 | `~/.claude/CLAUDE.md` | `agents/AGENTS.md` | シンボリックリンク |
 | `~/.claude/agents/reviewer.md` / `researcher.md` | `agents/claude/agents/` | シンボリックリンク（1 ファイルずつ。手で置いた定義は残る） |
-| `~/.claude/plugins-optional.md` | `agents/claude/plugins-optional.md` | プロジェクトごとに入れる拡張の候補一覧（作業が当てはまると Claude が導入を提案する） |
+| `~/.claude/plugins-optional.md` | `agents/claude/plugins-optional.md` | 拡張の導入方針と、プロジェクトごとに入れる候補の一覧（作業が当てはまると Claude が導入を提案する） |
 | `~/.claude/keybindings.json` | `agents/claude/keybindings.json` | Claude Code のキー割り当て（会話のスクロール。`Alt-p` / `Alt-n` を半ページへ。先頭・最新へは tmux が既定の `Ctrl-Home` / `Ctrl-End` を送る） |
 | `~/.config/git/hooks` | `git/hooks` | シンボリックリンク（`~/.gitconfig` の `core.hooksPath`） |
 | `~/.claude/settings.json` の `hooks` | `agents/claude/hooks.json` | **キー単位で置き換え**（他の設定は触らない） |
@@ -443,7 +443,7 @@ dotfiles/
 │   ├── claude/permissions.json     # 同 permissions に足すルール
 │   ├── claude/agents/              # サブエージェント（reviewer / researcher）
 │   ├── claude/plugins.txt          # user スコープで入れる Claude Code プラグインの一覧
-│   ├── claude/plugins-optional.md  # プロジェクトごとに入れる拡張の候補一覧
+│   ├── claude/plugins-optional.md  # 拡張の導入方針とプロジェクトごとの候補一覧
 │   ├── claude/keybindings.json     # Claude Code のキー割り当て（会話のスクロール）
 │   └── templates/       # dev init 用テンプレート
 ├── shell/common.sh      # bash / zsh 共通のエイリアス・関数（二重管理を防ぐ）
