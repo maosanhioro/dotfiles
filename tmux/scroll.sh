@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# tmux の Alt+u / Alt+n / Alt+i から呼ぶスクロール操作（tmux.conf の「スクロール」参照）。
+# tmux の Alt+p / Alt+n / Alt+i から呼ぶスクロール操作（tmux.conf の「スクロール」参照）。
 #   tmux-scroll <pane_id> up|down   見えている範囲の半分を 1 行ずつ小刻みに動かす（一気に飛ばず、目で追える）
 #   tmux-scroll <pane_id> prompt    前の自分の入力（プロンプト）へ飛ぶ
 # Claude Code は全画面（代替画面）で tmux に履歴を残さず自分でスクロールするので、Claude Code のキーを送る。
@@ -9,7 +9,7 @@ set -u
 pane="$1"
 action="$2"
 case "$action" in
-  up) pressed_key=M-u ;;
+  up) pressed_key=M-p ;;
   down) pressed_key=M-n ;;
   prompt) pressed_key=M-i ;;
   *)

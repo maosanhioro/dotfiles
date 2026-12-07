@@ -268,7 +268,7 @@ Codex / Copilot の CLI 本体と `~/.codex/config.toml` は撤去でも消し�
 | `~/.claude/CLAUDE.md` | `agents/AGENTS.md` | シンボリックリンク |
 | `~/.claude/agents/reviewer.md` / `researcher.md` | `agents/claude/agents/` | シンボリックリンク（1 ファイルずつ。手で置いた定義は残る） |
 | `~/.claude/plugins-optional.md` | `agents/claude/plugins-optional.md` | プロジェクトごとに入れる拡張の候補一覧（作業が当てはまると Claude が導入を提案する） |
-| `~/.claude/keybindings.json` | `agents/claude/keybindings.json` | Claude Code のキー割り当て（会話のスクロール。tmux から送る 1 行スクロールのキーと、tmux の外で使う `Alt-u` / `Alt-n`） |
+| `~/.claude/keybindings.json` | `agents/claude/keybindings.json` | Claude Code のキー割り当て（会話のスクロール。tmux から送る 1 行スクロールのキーと、tmux の外で使う `Alt-p` / `Alt-n`） |
 | `~/.config/git/hooks` | `git/hooks` | シンボリックリンク（`~/.gitconfig` の `core.hooksPath`） |
 | `~/.claude/settings.json` の `hooks` | `agents/claude/hooks.json` | **キー単位で置き換え**（他の設定は触らない） |
 | `~/.claude/settings.json` の `permissions` | `agents/claude/permissions.json` | **追記と削除のみ**（`allow` / `ask` / `deny` を足し、`remove`（旧い書き方）を allow と deny から消す。手で足したルールは残る） |
@@ -452,7 +452,7 @@ dotfiles/
 ├── tmux/tmux.conf       # + tmux.wsl.conf / tmux.ubuntu.conf（クリップボード差分）
 │   ├── dotbar-right.sh  # ステータスバー右側（列ごとの状態・負荷・メモリ・日付）
 │   ├── pane-info.sh     # ペイン上端の作業ディレクトリと git ブランチ
-│   ├── scroll.sh        # Alt-u / Alt-n / Alt-i のスクロールと前のプロンプトへの移動
+│   ├── scroll.sh        # Alt-p / Alt-n / Alt-i のスクロールと前のプロンプトへの移動
 │   └── pick.sh          # prefix + y / u の実体（画面の行・URL を fzf で拾う。試用中）
 ├── git/gitconfig        # + hooks/（全リポジトリ共通の pre-commit と、各リポジトリの hook への引き継ぎ）
 ├── tests/               # 振る舞いのテスト（bash のみ。使い捨ての HOME・tmux サーバーで動かす）
@@ -491,10 +491,11 @@ install・uninstall・doctor・README が食い違わないよう、次をまと
 （黄 `*` は未コミットの変更あり）を出す（`tmux/pane-info.sh`）。
 ペインの枠は通常は青（アクティブ）で、コピーモード中はシアン、同期入力中は全ペインが赤になる。
 Claude Code は全画面（代替画面）で描くため、tmux には履歴が残らず、スクロールは Claude Code 自身がする。
-`Alt-u` / `Alt-n` は tmux が受け、`tmux/scroll.sh` が見えている範囲の半分を 1 行ずつ小刻みに送る（目安 0.2〜0.3 秒で、一気に飛ばず目で追える）。
+`Alt-p` / `Alt-n`（Emacs のカーソル上下に合わせた）は tmux が受け、`tmux/scroll.sh` が見えている範囲の半分を 1 行ずつ小刻みに送る（目安 0.2〜0.3 秒で、一気に飛ばず目で追える）。
 Claude Code では会話の表示領域（入力欄の罫線より上）の高さの半分、shell のペインではペインの高さの半分。
 Claude Code へは `agents/claude/keybindings.json`（`~/.claude/keybindings.json` へリンク）で 1 行スクロールに割り当てた
-`Alt-k` / `Alt-j` を送る（tmux が直接ペインへ送るので、ペイン移動の `Alt-j/k` とはぶつからない）。tmux の外で Claude Code を使うときは `Alt-u` / `Alt-n` が半画面ずつ動く。
+`Alt-k` / `Alt-j` を送る（tmux が直接ペインへ送るので、ペイン移動の `Alt-j/k` とはぶつからない）。tmux の外で Claude Code を使うときは `Alt-p` / `Alt-n` が半画面ずつ動く。
+`Alt-p` に割り当てたため、Claude Code のモデル選択（既定の `Alt-p`）は `/model` で、zsh の `Alt-p`（履歴の前方一致検索）は `Ctrl-r` で代わりにする。
 タッチパッドで速く動かすと一気に流れる加速は install が settings.json の `wheelScrollAccelerationEnabled: false` で切る。
 1 回あたりの量は Claude Code の `/scroll-speed` で変えられる。shell のペインのタッチパッドは 1 回 2 行（tmux の既定は 5 行）。
 列のドットは、緑 ● 作業中 / 緑 ○ 入力待ち / 橙 ● 承認待ち / 灰 ● シェルに戻った（「列の見出しと通知」参照）。
@@ -505,7 +506,7 @@ Claude Code へは `agents/claude/keybindings.json`（`~/.claude/keybindings.jso
 | prefix + `\|` / `-` | 水平 / 垂直分割 |
 | prefix + `H/J/K/L` | ペインリサイズ |
 | prefix + `z` | ペインズーム（狭い画面で単独表示） |
-| `Alt-u` / `Alt-n` | 半画面 上 / 下へ、するするとスクロール（AHK の Page up と同じキー）。Claude Code のペインでは Claude Code 自身が、shell のペインでは tmux のコピーモードがスクロールする（一番下まで戻ると自動で抜ける）。nvim などにはキーをそのまま渡す |
+| `Alt-p` / `Alt-n` | 見えている範囲の半分、上 / 下へするするとスクロール（Emacs のカーソル上下に合わせた）。Claude Code のペインでは Claude Code 自身が、shell のペインでは tmux のコピーモードがスクロールする（一番下まで戻ると自動で抜ける）。nvim などにはキーをそのまま渡す |
 | `Alt-i` | 前の自分の入力へ。Claude Code では閲覧モード（`Ctrl-o`）に入って `{` を押すのと同じ（続きは `{` / `}`、`q` で戻る。閲覧モードの中では押さない。`Ctrl-o` で抜けて `{` が入力欄に入る。Claude Code が重いと切り替えが間に合わず `{` が入力欄に残ることもある）。shell のペインではコピーモードで前の `❯` の行へ |
 | コピーモードで `Ctrl-p` / `Ctrl-n` | 1 行 上 / 下 |
 | コピーモードで `{` / `}` | 前 / 次のプロンプト（`❯` の行）へ |

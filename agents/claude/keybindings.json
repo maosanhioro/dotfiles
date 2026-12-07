@@ -1,9 +1,15 @@
 {
   "bindings": [
     {
+      "context": "Chat",
+      "bindings": {
+        "alt+p": null
+      }
+    },
+    {
       "context": "Scroll",
       "bindings": {
-        "alt+u": "scroll:halfPageUp",
+        "alt+p": "scroll:halfPageUp",
         "alt+n": "scroll:halfPageDown",
         "alt+k": "scroll:lineUp",
         "alt+j": "scroll:lineDown"

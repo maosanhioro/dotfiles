@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# tmux/scroll.sh（Alt+u / Alt+n / Alt+i のスクロール）の振る舞いのテスト。
+# tmux/scroll.sh（Alt+p / Alt+n / Alt+i のスクロール）の振る舞いのテスト。
 # 使い捨ての tmux サーバーで、受け取ったキーを記録するだけのペインを相手にする
 set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
@@ -74,7 +74,7 @@ bash "$SCROLL" "$other" up
 bash "$SCROLL" "$other" down
 bash "$SCROLL" "$other" prompt
 settle
-assert_eq "他の全画面アプリには押したキーをそのまま渡す" "$(keys_of nvim)" "^[u^[n^[i"
+assert_eq "他の全画面アプリには押したキーをそのまま渡す" "$(keys_of nvim)" "^[p^[n^[i"
 
 shell="$(recording_pane zsh normal shell)"
 settle
