@@ -50,6 +50,10 @@ LINKS=(
   "$HOME/.claude/CLAUDE.md|agents/AGENTS.md"
   "$HOME/.claude/plugins-optional.md|agents/claude/plugins-optional.md"
   "$HOME/.claude/keybindings.json|agents/claude/keybindings.json"
+  # スキルは 1 つずつ張る（~/.claude/skills に手で置いたものや Claude.ai から同期されたものを残すため）。出所と版は README
+  "$HOME/.claude/skills/internal-comms|agents/claude/skills/internal-comms"
+  "$HOME/.claude/skills/canvas-design|agents/claude/skills/canvas-design"
+  "$HOME/.claude/skills/3-statement-model|agents/claude/skills/3-statement-model"
   # サブエージェントは 1 ファイルずつ張る（~/.claude/agents に手で置いた定義を残すため）
   "$HOME/.claude/agents/reviewer.md|agents/claude/agents/reviewer.md"
   "$HOME/.claude/agents/researcher.md|agents/claude/agents/researcher.md"

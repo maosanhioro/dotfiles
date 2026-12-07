@@ -233,3 +233,23 @@
   （実測で先頭・最新へ動き、入力欄に文字が入らないことを確認）
 - 取り下げた案: `Alt-Space` / `Alt-Shift-Space`（ブラウザの Space に合わせ、端末で `Alt-n` / `Alt-u` に変換）。
   実際に使うと指が届きにくく、カーソル移動は Alt + 文字キーに集めるほうが筋なので削除した（2026-12-07）
+
+### スキルを版を固定してコピーで持つ（2026-12-07）
+
+- 決めたこと: Anthropic 公式のスキル 3 件（internal-comms、canvas-design、3-statement-model）を公式リポジトリの
+  特定のコミットからコピーし、`agents/claude/skills/<名前>/` に置いて `~/.claude/skills/<名前>` へ 1 つずつリンクする。出所・版・ライセンスは README の「スキル」
+- 理由: plugins.txt はマーケットプレイスのプラグイン単位でしか入れられず、anthropics/skills の example-skills などを入れると
+  検証で推奨しなかったスキルまで入る。コピーなら必要な 4 件だけを、版を固定して全環境に同じ形で置ける。
+  1 つずつリンクするのは、`~/.claude/skills` に手で置いたものや Claude.ai から同期されるもの（`synced/`）を残すため
+- canvas-design は SKILL.md の 1 文だけ書き換えた。上流は「必要なフォントは何でもダウンロードして使う」と指示するが、
+  フォントは同梱分か信頼できる入手元（Google Fonts、書体の制作元の公式サイト）に限り、同梱に無いものは入手元を示してから取得させる。
+  当初は公式のまま入れるつもりだったが、ユーザーの判断で限定した。版を上げるときに当て直す。同梱フォント約 5.6MB がリポジトリに入る
+- 3-statement-model は financial-services の 3 か所（financial-analysis、model-builder、pitch-agent）に同じ内容で入っている。
+  単体のスキルとして置かれている vertical-plugins/financial-analysis のものを使った。フォルダに LICENSE が無いのでリポジトリの Apache 2.0 を同梱した
+- 選んだ根拠: 2026-12-06 の検証（Instagram 出典 P の 42 件と出典 O-6 の新規 37 件）で「推奨 4 件／条件付き 30 件／保留 3 件」と判定し、
+  推奨の 4 件のうち 3 件を入れた。条件付き・保留（pricing、legal-risk、compliance を含む）と OmniSkill（IPedrax/OmniSkill。同名の internal-comms を含む）は入れていない。
+  検証の詳細はリポジトリの外（`~/workspace/claude-code-verification/`）にあり、このマシンには無い
+- 見送ったもの: doc-coauthoring（推奨 4 件の 1 つ）。フォルダにもリポジトリにもライセンスの表記が無く、
+  公開リポジトリの dotfiles にコピーすると条件の分からないまま再配布になるため。install で取得して手元にだけ置く案も検討したが、導入自体を見送った
+- 採らなかった案: プロジェクトごとにコピーする（plugins-optional.md の Stop Slop と同じ方式。全環境で同じにならない）、
+  マーケットプレイスのプラグインとして入れる（対象外のスキルが混ざる）
