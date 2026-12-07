@@ -35,7 +35,7 @@ lines=$((height / 2))
 
 # 量は Claude Code の半ページ（会話の表示領域の半分）に任せる。1 行スクロールの行数は環境で違い
 # （WSL の Windows Terminal では 3 行、Ubuntu では 1 行。実測）、回数で量をそろえられなかったため。
-# 半ページは Claude Code が表示領域から計算するので環境によらずそろう見込み（WSL では未実測）
+# 半ページは Claude Code が表示領域から計算するので環境によらずそろう（WSL と Ubuntu で同じ量になるのを確認）
 claude_pass_key() {
   tmux send-keys -t "$pane" "$pressed_key" 2>/dev/null || true
 }

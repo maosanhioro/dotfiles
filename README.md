@@ -516,7 +516,7 @@ install・uninstall・doctor・README が食い違わないよう、次をまと
 Claude Code は全画面（代替画面）で描くため、tmux には履歴が残らず、スクロールは Claude Code 自身がする。
 `Alt-p` / `Alt-n`（Emacs のカーソル上下に合わせた）は tmux が受け、`tmux/scroll.sh` が見えている範囲の半分を動かす。
 Claude Code のペインでは押したキーをそのまま渡し、`agents/claude/keybindings.json`（`~/.claude/keybindings.json` へリンク）で割り当てた
-Claude Code の半ページスクロールで会話の表示領域の半分を一度に動かす（量は Claude Code が表示領域から決めるので、WSL と Ubuntu でそろう見込み。WSL では未実測）。
+Claude Code の半ページスクロールで会話の表示領域の半分を一度に動かす（量は Claude Code が表示領域から決めるので、WSL と Ubuntu でそろう。両方で確認済み）。
 shell のペインではコピーモードでペインの高さの半分を 1 行ずつ小刻みに動かす（目安 0.2〜0.3 秒で、目で追える）。
 `Alt-p` に割り当てたため、Claude Code のモデル選択（既定の `Alt-p`）は `/model` で、zsh の `Alt-p`（履歴の前方一致検索）は `Ctrl-r` で代わりにする。
 タッチパッドで速く動かすと一気に流れる加速は install が settings.json の `wheelScrollAccelerationEnabled: false` で切る。
