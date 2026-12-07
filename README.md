@@ -320,6 +320,7 @@ install が「JSON として読めないため変更しません」と表示し�
 **できるようになること**
 - タブ名が tmux のセッション名（＝プロジェクト名）になる
 - Shift+Enter で、Claude Code などの入力欄の中で改行できる（Alt+Enter と同じ動き）
+- Alt+Space / Alt+Shift+Space で、長い出力を半画面ずつ下・上にスクロールできる（ブラウザの Space / Shift+Space と同じ向き。Alt+n / Alt+u と同じ動き）
 
 **編集するファイル**
 
@@ -330,23 +331,29 @@ install が「JSON として読めないため変更しません」と表示し�
 Windows Terminal の設定画面（`Ctrl+,`）の左下「JSON ファイルを開く」でも同じファイルが開く。
 編集前にコピーを取っておくと、壊したときに戻せる。保存すると即反映され、再起動は不要。
 
-**手順 1. Shift+Enter のキー割り当てを足す**
+**手順 1. Shift+Enter と Alt+Space のキー割り当てを足す**
 
-ファイル内の `"actions": [` の直後に、次の 1 項目を足す（後ろにカンマを付ける）。
+ファイル内の `"actions": [` の直後に、次の 3 項目を足す（後ろにカンマを付ける）。
 
 ```json
 { "command": { "action": "sendInput", "input": "\u001b\r" }, "id": "User.shiftEnterNewline" },
+{ "command": { "action": "sendInput", "input": "\u001bn" }, "id": "User.altSpaceScrollDown" },
+{ "command": { "action": "sendInput", "input": "\u001bu" }, "id": "User.altShiftSpaceScrollUp" },
 ```
 
-同じく `"keybindings": [` の直後に、次の 2 項目を足す。
+同じく `"keybindings": [` の直後に、次の 4 項目を足す。
 
 ```json
 { "id": "User.shiftEnterNewline", "keys": "shift+enter" },
 { "id": null, "keys": "alt+enter" },
+{ "id": "User.altSpaceScrollDown", "keys": "alt+space" },
+{ "id": "User.altShiftSpaceScrollUp", "keys": "alt+shift+space" },
 ```
 
 2 行目は Alt+Enter の既定動作（全画面切り替え）を外す設定。これで Alt+Enter でも改行できる
 （`"keys": "alt+enter"` の項目が既にあれば 2 行目は不要）。
+3・4 行目で Alt+Space の既定動作（ウィンドウメニュー）は使えなくなる。端末は Shift+Space を Space と
+同じ文字で送るため、Windows Terminal 側で Alt+n / Alt+u に変換して区別している。
 
 **手順 2. タブ名の上書きを許可する**
 
@@ -369,13 +376,14 @@ WSL が自動で作るプロファイルではこの値が `true` になって�
 **確認**
 - tmux のセッション（`dev`）に入ると、タブ名がプロジェクト名になる
 - Claude Code の入力欄で Shift+Enter を押すと、送信されずに改行される
+- Claude Code の長い出力で Alt+Space を押すと半画面下へ、Alt+Shift+Space で半画面上へ動く
 - 保存後に Windows Terminal が設定エラーを出したら、カンマの付け忘れか付けすぎ。エラーに出る位置を直す
 
-Shift+Enter は全タブ共通で効く。zsh でも Shift+Enter はコマンド実行ではなく改行になる。
+Shift+Enter と Alt+Space / Alt+Shift+Space は全タブ共通で効く（PowerShell などのタブでもウィンドウメニューは開かない）。zsh でも Shift+Enter はコマンド実行ではなく改行になる。
 
-Ubuntu デスクトップの GNOME Terminal には同じ設定が無いため、Shift+Enter を Alt+Enter に変換する
+Ubuntu デスクトップの GNOME Terminal には同じ設定が無いため、Shift+Enter を Alt+Enter に、Alt+Space / Alt+Shift+Space を Alt+n / Alt+u に変換する
 xremap のルールで代用している（`xremap/config.yml`、導入手順は次節）。
-xremap が無い環境では Alt+Enter で改行する。
+xremap が無い環境では Alt+Enter で改行し、Alt+n / Alt+u でスクロールする。
 
 ### キーリマップ（Ubuntu Desktop: xremap）
 
@@ -491,6 +499,7 @@ install・uninstall・doctor・README が食い違わないよう、次をまと
 ペインの枠は通常は青（アクティブ）で、コピーモード中はシアン、同期入力中は全ペインが赤になる。
 Claude Code は全画面（代替画面）で描くため、tmux には履歴が残らず、スクロールは Claude Code 自身がする。
 キーは `agents/claude/keybindings.json`（`~/.claude/keybindings.json` へリンク）で tmux と同じ `Alt-u` / `Alt-n` に割り当て、
+ブラウザと同じ向きの `Alt-Shift-Space` / `Alt-Space` でも動く（端末側で `Alt-u` / `Alt-n` に変換。WSL は Windows Terminal、Ubuntu は xremap）。
 タッチパッドで速く動かすと一気に流れる加速は install が settings.json の `wheelScrollAccelerationEnabled: false` で切る。
 1 回あたりの量は Claude Code の `/scroll-speed` で変えられる。shell のペインのタッチパッドは 1 回 2 行（tmux の既定は 5 行）。
 列のドットは、緑 ● 作業中 / 緑 ○ 入力待ち / 橙 ● 承認待ち / 灰 ● シェルに戻った（「列の見出しと通知」参照）。
