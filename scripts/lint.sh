@@ -16,6 +16,8 @@ file_kind() {
     *.json) echo json; return ;;
     *.toml) echo toml; return ;;
   esac
+  # フォントなどのバイナリは対象外。先頭行を読むと NUL を含んで bash が警告を出すため、読む前に除く
+  LC_ALL=C grep -qI '' "$file" 2>/dev/null || return 0
   first_line="$(head -n 1 "$file")"
   case "$first_line" in
     '#!'*bash* | '#!'*/sh | '#!'*' sh') echo bash ;;
