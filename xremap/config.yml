@@ -42,13 +42,9 @@ keymap:
 
 
   # GNOME Terminal は Shift+Enter を Enter と区別して送れないため、
-  # Windows Terminal（dotfiles の wt-settings.py）と同じく Alt+Enter（ESC + Enter）に変換して改行させる。
-  # Alt+Space / Alt+Shift+Space も同じく、ブラウザの Space / Shift+Space に合わせた半画面スクロール（Alt+n / Alt+u）にする
-  - name: Terminal keys
+  # Windows Terminal（dotfiles の wt-settings.py）と同じく Alt+Enter（ESC + Enter）に変換して改行させる
+  - name: Terminal Shift+Enter newline
     application:
       only: [gnome-terminal-server, org.gnome.Terminal]
-    exact_match: true                             # M-space が Alt+Shift+Space にも当たらないように
     remap:
       Shift-enter: M-enter
-      M-space: M-n
-      M-Shift-space: M-u

@@ -6,9 +6,6 @@
 - Shift+Enter に ESC + Enter（Alt+Enter と同じ）を送らせる
   （Windows Terminal は Shift+Enter を Enter と同じ文字で送り、tmux 側では区別できない）
 - Alt+Enter の既定動作（全画面切り替え）を外す（Alt+Enter で改行できるように）
-- Alt+Space / Alt+Shift+Space に Alt+n / Alt+u（半画面下・上へのスクロール）を送らせる
-  （ブラウザの Space / Shift+Space に合わせる。既定の Alt+Space はウィンドウメニューで、
-  Shift の有無も端末側では区別できないため、Windows Terminal で別の文字に変換する）
 
 既に設定済みの項目と、利用者が同じキーに別の割り当てをしている項目は触らない。
 JSON として読めない（コメント入りなど）ときは何も変えずに終わる。手順は README の
@@ -20,13 +17,11 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-# (キー, id, 送る文字列, 変更内容の表示)
-SEND_INPUT_KEYS = [
-    ("shift+enter", "User.shiftEnterNewline", "\u001b\r", "Shift+Enter に改行（ESC + Enter）を割り当て"),
-    ("alt+space", "User.altSpaceScrollDown", "\u001bn", "Alt+Space に半画面下へのスクロール（Alt+n）を割り当て"),
-    ("alt+shift+space", "User.altShiftSpaceScrollUp", "\u001bu",
-     "Alt+Shift+Space に半画面上へのスクロール（Alt+u）を割り当て"),
-]
+SHIFT_ENTER_ID = "User.shiftEnterNewline"
+SHIFT_ENTER_ACTION = {
+    "command": {"action": "sendInput", "input": "\u001b\r"},
+    "id": SHIFT_ENTER_ID,
+}
 
 
 def bound_keys(settings):
@@ -45,13 +40,11 @@ def ensure_key_bindings(settings, changes):
     keybindings = settings.setdefault("keybindings", [])
     keys = bound_keys(settings)
 
-    for key, action_id, text, change in SEND_INPUT_KEYS:
-        if key in keys:
-            continue
-        if not any(a.get("id") == action_id for a in actions):
-            actions.append({"command": {"action": "sendInput", "input": text}, "id": action_id})
-        keybindings.append({"id": action_id, "keys": key})
-        changes.append(change)
+    if "shift+enter" not in keys:
+        if not any(a.get("id") == SHIFT_ENTER_ID for a in actions):
+            actions.append(SHIFT_ENTER_ACTION)
+        keybindings.append({"id": SHIFT_ENTER_ID, "keys": "shift+enter"})
+        changes.append("Shift+Enter に改行（ESC + Enter）を割り当て")
 
     if "alt+enter" not in keys:
         keybindings.append({"id": None, "keys": "alt+enter"})

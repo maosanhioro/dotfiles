@@ -25,14 +25,12 @@ ids_for() {
 
 echo '{"profiles": {"list": [{"name": "Ubuntu", "source": "Microsoft.WSL"}]}}' >"$settings"
 run >/dev/null
-assert_eq "Alt+Space は Alt+n（半画面下）を送る" "$(sent_for alt+space)" "'\\x1bn'"
-assert_eq "Alt+Shift+Space は Alt+u（半画面上）を送る" "$(sent_for alt+shift+space)" "'\\x1bu'"
 assert_eq "Shift+Enter は ESC + Enter を送る" "$(sent_for shift+enter)" "'\\x1b\\r'"
 assert_contains "2 回目は何も変えない" "$(run)" "設定済み"
 
-echo '{"keybindings": [{"id": "User.mine", "keys": "alt+space"}], "actions": [], "profiles": {"list": []}}' >"$settings"
+echo '{"keybindings": [{"id": "User.mine", "keys": "shift+enter"}], "actions": [], "profiles": {"list": []}}' >"$settings"
 run >/dev/null
-assert_eq "利用者が Alt+Space に別の割り当てをしていれば触らない" "$(ids_for alt+space)" "['User.mine']"
+assert_eq "利用者が Shift+Enter に別の割り当てをしていれば触らない" "$(ids_for shift+enter)" "['User.mine']"
 teardown_sandbox
 
 finish

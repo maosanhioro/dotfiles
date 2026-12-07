@@ -198,7 +198,7 @@
 
 ### 長い出力のスクロール（2026-12-07）
 
-- 決めたこと: `Alt-u` / `Alt-n`（WSL・Ubuntu では端末が `Alt-Shift-Space` / `Alt-Space` も同じキーに変換）は tmux が受け、
+- 決めたこと: `Alt-u` / `Alt-n` は tmux が受け、
   `tmux/scroll.sh` が半画面ぶんを 1 行ずつ 8ms 間隔で送る。Claude Code には 1 行スクロールに割り当てた `Alt-k` / `Alt-j`、
   shell のペインとコピーモード中はコピーモードの scroll-up/down、nvim など他の全画面アプリには押したキーをそのまま渡す。
   `Alt-i` は前の自分の入力へ（Claude Code には `Ctrl-o` → 0.15 秒待って `{`、shell は行頭から `❯` を後ろ向きに検索）
@@ -209,3 +209,5 @@
 - 既知の制約: `Alt-i` は Claude Code が閲覧モードかを tmux から知れないため、閲覧モードの中で押すと抜けて `{` が入力欄に入る
 - 採らなかった案: Claude Code 側の半画面スクロール（`Alt-u` / `Alt-n` の割り当てはそのまま残し、tmux の外で使う）。
   Windows Terminal の sendInput（間隔を空けて送れず、アニメーションにならない）
+- 取り下げた案: `Alt-Space` / `Alt-Shift-Space`（ブラウザの Space に合わせ、端末で `Alt-n` / `Alt-u` に変換）。
+  実際に使うと指が届きにくく、カーソル移動は Alt + 文字キーに集めるほうが筋なので削除した（2026-12-07）
