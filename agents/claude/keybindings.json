@@ -4,7 +4,9 @@
       "context": "Scroll",
       "bindings": {
         "alt+u": "scroll:halfPageUp",
-        "alt+n": "scroll:halfPageDown"
+        "alt+n": "scroll:halfPageDown",
+        "alt+k": "scroll:lineUp",
+        "alt+j": "scroll:lineDown"
       }
     }
   ]

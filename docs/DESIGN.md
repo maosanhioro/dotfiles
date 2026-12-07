@@ -195,3 +195,17 @@
   確かめられたときに、まず出力を短くするスクリプトで足りないかを試してから考える
 - 保留: サブエージェントの入れ子の深さを 1 に制限する環境変数（`CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH`）は、組み込みの
   エージェントやスキルへの影響を確かめていないため入れていない
+
+### 長い出力のスクロール（2026-12-07）
+
+- 決めたこと: `Alt-u` / `Alt-n`（WSL・Ubuntu では端末が `Alt-Shift-Space` / `Alt-Space` も同じキーに変換）は tmux が受け、
+  `tmux/scroll.sh` が半画面ぶんを 1 行ずつ 8ms 間隔で送る。Claude Code には 1 行スクロールに割り当てた `Alt-k` / `Alt-j`、
+  shell のペインとコピーモード中はコピーモードの scroll-up/down、nvim など他の全画面アプリには押したキーをそのまま渡す。
+  `Alt-i` は前の自分の入力へ（Claude Code には `Ctrl-o` → 0.15 秒待って `{`、shell は行頭から `❯` を後ろ向きに検索）
+- 理由: 半画面ずつ一気に飛ぶと目で追えない（ユーザー要望）。Claude Code にはスクロールのアニメーション設定も、
+  通常の画面で前のプロンプトへ飛ぶ操作も無い（公式ドキュメントで確認）。1 行スクロール（`scroll:lineUp/lineDown`）だけは割り当てられる
+- Claude Code へ送るキーは、Claude Code の既定と重ならず Ctrl を含まないものにした。Ctrl+Alt+u は、取りこぼされたときに
+  入力欄の Ctrl+u（行の削除）として扱われる恐れがある
+- 既知の制約: `Alt-i` は Claude Code が閲覧モードかを tmux から知れないため、閲覧モードの中で押すと抜けて `{` が入力欄に入る
+- 採らなかった案: Claude Code 側の半画面スクロール（`Alt-u` / `Alt-n` の割り当てはそのまま残し、tmux の外で使う）。
+  Windows Terminal の sendInput（間隔を空けて送れず、アニメーションにならない）

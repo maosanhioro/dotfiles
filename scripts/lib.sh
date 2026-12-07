@@ -46,6 +46,7 @@ LINKS=(
   "$HOME/.local/bin/dotbar-right|tmux/dotbar-right.sh"
   "$HOME/.local/bin/dev-pick|tmux/pick.sh"
   "$HOME/.local/bin/tmux-pane-info|tmux/pane-info.sh"
+  "$HOME/.local/bin/tmux-scroll|tmux/scroll.sh"
   "$HOME/.claude/CLAUDE.md|agents/AGENTS.md"
   "$HOME/.claude/plugins-optional.md|agents/claude/plugins-optional.md"
   "$HOME/.claude/keybindings.json|agents/claude/keybindings.json"
