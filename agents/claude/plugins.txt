@@ -4,3 +4,6 @@
 # 版はディレクトリ側でコミット固定される（claude-plugins-official を指定すると新環境では見つからない）
 claude-code-setup@anthropic-plugin-directory
 claude-md-management@anthropic-plugin-directory
+# project-artifact: プロジェクトの状況ページ（スキルと HTML テンプレートのみ。2026-12-08 に中身を確認）。
+# ページは claude.ai の Artifact に上がる（最初は本人だけが見られる非公開）。会社の案件では作る前に確認する
+project-artifact@anthropic-plugin-directory

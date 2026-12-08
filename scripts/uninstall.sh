@@ -45,6 +45,7 @@ done
 for legacy in "${LEGACY_PATHS[@]}"; do
   remove_link "$legacy"
 done
+remove_dead_skill_links
 
 if [ -d "$DOTBAR_DIR" ]; then
   run rm -rf "$DOTBAR_DIR"

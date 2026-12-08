@@ -112,6 +112,10 @@ for pair in "${LINKS[@]}"; do
     info "退避された元の実体があります: $backup（中身を確認し、不要なら削除）"
   done
 done
+while IFS= read -r dead_link; do
+  [ -n "$dead_link" ] || continue
+  warn "$dead_link は消えたスキルへの切れたリンクです（./scripts/install.sh で外れます）"
+done < <(dead_skill_links)
 
 if ! is_wsl; then
   bold "キーリマップ（xremap。導入手順は README）"

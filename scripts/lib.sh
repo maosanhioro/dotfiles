@@ -50,10 +50,6 @@ LINKS=(
   "$HOME/.claude/CLAUDE.md|agents/AGENTS.md"
   "$HOME/.claude/plugins-optional.md|agents/claude/plugins-optional.md"
   "$HOME/.claude/keybindings.json|agents/claude/keybindings.json"
-  # スキルは 1 つずつ張る（~/.claude/skills に手で置いたものや Claude.ai から同期されたものを残すため）。出所と版は README
-  "$HOME/.claude/skills/internal-comms|agents/claude/skills/internal-comms"
-  "$HOME/.claude/skills/canvas-design|agents/claude/skills/canvas-design"
-  "$HOME/.claude/skills/3-statement-model|agents/claude/skills/3-statement-model"
   # サブエージェントは 1 ファイルずつ張る（~/.claude/agents に手で置いた定義を残すため）
   "$HOME/.claude/agents/reviewer.md|agents/claude/agents/reviewer.md"
   "$HOME/.claude/agents/researcher.md|agents/claude/agents/researcher.md"
@@ -63,6 +59,37 @@ LINKS=(
   "$HOME/.config/xremap/config.yml|xremap/config.yml"
   "$HOME/.config/systemd/user/xremap.service|xremap/xremap.service"
 )
+
+# スキルは agents/claude/skills/ に置いたフォルダを全部、1 つずつ張る（置けば全環境に入る）。
+# ディレクトリごと張らないのは、~/.claude/skills に手で置いたものや Claude.ai から同期されたものを残すため。出所と版は README
+for skill_dir in "$REPO_DIR"/agents/claude/skills/*/; do
+  [ -d "$skill_dir" ] || continue
+  skill_name="${skill_dir%/}"
+  skill_name="${skill_name##*/}"
+  LINKS+=("$HOME/.claude/skills/$skill_name|agents/claude/skills/$skill_name")
+done
+unset skill_dir skill_name
+
+# agents/claude/skills/ から消したスキルの、切れたリンクを 1 行ずつ出す（dotfiles のスキルを指すものだけ。
+# 手で置いたスキルや Claude.ai から同期されたものは含めない）。install / uninstall が外し、doctor が知らせる
+dead_skill_links() {
+  local skill_link
+  for skill_link in "$HOME"/.claude/skills/*; do
+    [ -L "$skill_link" ] && [ ! -e "$skill_link" ] || continue
+    case "$(readlink "$skill_link")" in
+      "$REPO_DIR"/agents/claude/skills/*) printf '%s\n' "$skill_link" ;;
+    esac
+  done
+}
+
+remove_dead_skill_links() {
+  local skill_link
+  while IFS= read -r skill_link; do
+    [ -n "$skill_link" ] || continue
+    run rm "$skill_link"
+    echo "  消えたスキルのリンクを削除: $skill_link"
+  done < <(dead_skill_links)
+}
 
 # リンクではなくコピーで配置するもの（project trust 等のローカル状態を保持するため）
 

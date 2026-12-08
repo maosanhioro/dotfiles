@@ -269,7 +269,7 @@ Codex / Copilot の CLI 本体と `~/.codex/config.toml` は撤去でも消し�
 | `~/.claude/agents/reviewer.md` / `researcher.md` | `agents/claude/agents/` | シンボリックリンク（1 ファイルずつ。手で置いた定義は残る） |
 | `~/.claude/plugins-optional.md` | `agents/claude/plugins-optional.md` | 拡張の導入方針と、プロジェクトごとに入れる候補の一覧（作業が当てはまると Claude が導入を提案する） |
 | `~/.claude/keybindings.json` | `agents/claude/keybindings.json` | Claude Code のキー割り当て（会話のスクロール。`Alt-p` / `Alt-n` を半ページへ。先頭・最新へは tmux が既定の `Ctrl-Home` / `Ctrl-End` を送る） |
-| `~/.claude/skills/<名前>` | `agents/claude/skills/<名前>` | スキル（全環境共通。1 つずつリンク。出所・版・外し方は下の「スキル」） |
+| `~/.claude/skills/<名前>` | `agents/claude/skills/<名前>` | スキル（全環境共通。`agents/claude/skills/` に置いたフォルダを全部、1 つずつリンク。出所・版・外し方は下の「スキル」） |
 | `~/.config/git/hooks` | `git/hooks` | シンボリックリンク（`~/.gitconfig` の `core.hooksPath`） |
 | `~/.claude/settings.json` の `hooks` | `agents/claude/hooks.json` | **キー単位で置き換え**（他の設定は触らない） |
 | `~/.claude/settings.json` の `permissions` | `agents/claude/permissions.json` | **追記と削除のみ**（`allow` / `ask` / `deny` を足し、`remove`（旧い書き方）を allow と deny から消す。手で足したルールは残る） |
@@ -291,7 +291,8 @@ Anthropic 公式のスキルを版を固定してコピーし、`~/.claude/skill
   「同梱の `./canvas-fonts` か信頼できる入手元（Google Fonts、書体の制作元の公式サイト）のものだけ使い、同梱に無いものは入手元を示してから取得する」に置き換えた
 - 版を上げる: `agents/claude/skills/<名前>` を消してから、公式リポジトリの新しいコミットの同じフォルダをコピーし直し、上の表のコミットを書き換える。
   差分を読んでから入れる。canvas-design は上の「上流からの変更」を当て直す。3-statement-model はフォルダに LICENSE が無いので、financial-services 直下の `LICENSE` を `LICENSE.txt` として置き直す
-- 外す: `scripts/lib.sh` の `LINKS` の行を `LEGACY_PATHS` へ移し、`agents/claude/skills/<名前>` を消し、この表の行を消してから `./scripts/install.sh` を実行する
+- 足す: `agents/claude/skills/<名前>/` に置き、この表に出所・版・ライセンスを書いて `./scripts/install.sh` を実行する（リンクの一覧は書かなくてよい。`scripts/lib.sh` の `LEGACY_PATHS` にある名前は使わない）
+- 外す: `agents/claude/skills/<名前>` を消し、この表の行を消してから `./scripts/install.sh` を実行する（切れたリンクを install が外す）
   （その場で外すだけなら `rm ~/.claude/skills/<名前>`。リンクなので dotfiles 側の実体は残る）
 - Claude.ai でも使う: 設定画面の Skills からアップロードする zip を作る（フォルダごと入れる）。
   `mkdir -p ~/Downloads/claude-ai-skills && cd agents/claude/skills && zip -r ~/Downloads/claude-ai-skills/<名前>.zip <名前>`（`zip` は install の導入対象外）
@@ -494,9 +495,9 @@ install・uninstall・doctor・README が食い違わないよう、次をまと
 - **ホームに置くファイル**: `scripts/lib.sh` の `LINKS` に1行足す（install がリンクし、uninstall が外し、doctor が確かめる。3スクリプト側は触らない）
 - **新しいコマンドへの依存**: `install.sh` に導入処理、`doctor.sh` に `check_cmd` を足す
 - **リンクではなくマージで置くもの**（`~/.claude/settings.json` の一部）: install の個別処理に足す。既にあるマシンには自動で入らないので、補う処理も足す
-- **スキル（単体）**: `agents/claude/skills/<名前>/` に置き、`LINKS` に 1 行足し、README の「スキル」の表に出所・版・ライセンスを書く
+- **スキル（単体）**: `agents/claude/skills/<名前>/` に置き、README の「スキル」の表に出所・版・ライセンスを書く（install が自動でリンクする）
 - **Claude Code プラグイン**: 全環境共通なら `agents/claude/plugins.txt` に1行、プロジェクトごとの候補なら `agents/claude/plugins-optional.md` の表に1行足す
-- **やめたリンクやコマンド**: `LINKS` から `LEGACY_PATHS` へ移す（install が掃除し、doctor が残りを知らせる）
+- **やめたリンクやコマンド**: `LINKS` から `LEGACY_PATHS` へ移す（install が掃除し、doctor が残りを知らせる）。スキルはフォルダを消せば install が切れたリンクを外す
 - **README**: 「グローバル（install が配置）」の表と「ファイル構成」を直す
 - **確かめ方**: `./scripts/install.sh --dry-run`、`./scripts/test.sh`、`dev doctor`。シェル・JSON・TOML は `scripts/lint.sh <file>...` で検査できる（Claude の編集直後は hook が、コミット時は pre-commit が自動で呼ぶ）
 
