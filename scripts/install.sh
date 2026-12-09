@@ -506,6 +506,7 @@ echo "次の手順:"
 echo "  exec zsh       # 新しいシェルへ切り替え（次回ログインからは自動で zsh）"
 echo "  dev            # プロジェクトディレクトリで実行するとセッションが立ち上がる"
 echo "  dev doctor     # 健全性チェック"
+echo "  dotup          # 次回からは install と exec zsh をまとめて実行できる"
 echo
 echo "アイコン表示には Nerd Font のインストールと端末フォント設定が必要（README のフォント節を参照）。"
 if is_wsl; then
