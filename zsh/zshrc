@@ -8,10 +8,6 @@
 DOTFILES_DIR="$(cd "$(dirname "$(readlink -f "${(%):-%N}")")/.." && pwd)"
 source "$DOTFILES_DIR/shell/common.sh"
 
-# install のあと設定を読み直す。install.sh は子プロセスなので、中で source しても今のシェルには効かない。
-# source ~/.zshrc の二度読みは古い関数やエイリアスが残るため、シェルごと入れ替える
-dotup() { "$DOTFILES_DIR/scripts/install.sh" "$@" && exec zsh; }
-
 ############################################
 # 履歴
 ############################################

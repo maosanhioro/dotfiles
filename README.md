@@ -26,8 +26,6 @@ exec zsh                     # 新しいシェルへ（次回ログインから�
 dev doctor                   # 健全性チェック
 ```
 
-2 回目からは `git pull` のあと `dotup` を実行する（install を流して、成功したらシェルを入れ替えて設定を読み直す。引数は install.sh にそのまま渡る）。
-
 初回の nvim 起動時に LazyVim がプラグインを自動導入する（数分）。
 
 **フォント**: starship / tmux-dotbar / eza のアイコン表示には Nerd Font が必要。インストールは dotfiles の範囲外なので、好きな Nerd Font（例: PlemolJP NF）を各 OS に手動導入し、端末のフォント設定で指定する。
@@ -585,8 +583,6 @@ cproj            # git ルートへ cd
 ff / fcd         # fzf でファイルを開く / ディレクトリ移動
 mkcd / extract / path
 ```
-
-`dotup`（install のあとシェルを入れ替える）は zsh 専用なので `zsh/zshrc` にある。
 
 ## トラブルシューティング
 
