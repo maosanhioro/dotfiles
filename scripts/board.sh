@@ -5,7 +5,7 @@
 #     発信側は依存先を知らなくてよい
 #   - 既読は read/<自分>/<発信元> に最後に読んだ投稿の番号を持つ
 # 掲示板が正本。cross-session messaging は起動中の相手への合図にだけ使う（Claude が SendMessage で送る。
-# シェルから送る公式の手段が無いため、post は合図先の一覧を出すところまでを受け持つ）
+# シェルから送る公式の手段が無いため、post は合図先の候補を出すところまでを受け持つ）
 set -euo pipefail
 
 . "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/lib.sh"
@@ -79,10 +79,10 @@ cmd_post() {
 
   targets="$(comm -12 <(subscribers_of "$me" | sort -u) <(running_projects))"
   if [ -z "$targets" ]; then
-    echo "合図先: なし（${me} を関係先に宣言している起動中のセッションはありません）"
+    echo "合図先の候補: なし（${me} を関係先に宣言している起動中のセッションはありません）"
     return 0
   fi
-  echo "合図先（${me} を関係先に宣言している起動中のセッション）:"
+  echo "合図先の候補（${me} を関係先に宣言している起動中のセッション）:"
   sed 's/^/  /' <<<"$targets"
   echo "このうち投稿の「誰に影響しうるか」に当たる宛先へ（迷ったら送る）、SendMessage で「${me} の掲示板に影響のある変更を書きました。dev board unread で確認してください」とだけ送ってください（本文は送らない）"
 }

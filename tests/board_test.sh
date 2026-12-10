@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # scripts/board.sh（プロジェクト間の掲示板）の振る舞いのテスト。
-# 起動中のセッションへの合図先は tmux から引くため、ここでは「合図先なし」の経路だけを見る
+# 起動中のセッションへの合図先は tmux から引くため、ここでは「合図先の候補なし」の経路だけを見る
 # （tmux を使う経路は tests/dev_test.sh で確かめる）
 set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
@@ -23,7 +23,7 @@ in_project "$c" relate a >/dev/null
 
 out="$(echo 'API の v1 を 1 月末で廃止' | in_project "$a" post)"
 assert_contains "投稿できる" "$out" "掲示板に書きました"
-assert_contains "起動中の相手がいなければ合図先なし" "$out" "合図先: なし"
+assert_contains "起動中の相手がいなければ合図先の候補なし" "$out" "合図先の候補: なし"
 
 out="$(in_project "$c" session-start)"
 assert_contains "関係先の未読がセッション開始時に出る" "$out" "API の v1 を 1 月末で廃止"

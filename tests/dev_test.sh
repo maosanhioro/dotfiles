@@ -70,9 +70,9 @@ assert_contains "dev ls に束と列が出る" "$("$DEV" ls)" "a b e"
 (cd "$DEV_ROOTS/c" && "$REPO_DIR/scripts/board.sh" relate a >/dev/null)
 (cd "$DEV_ROOTS/d" && "$REPO_DIR/scripts/board.sh" relate a >/dev/null)
 out="$(cd "$DEV_ROOTS/a" && echo '変更' | "$REPO_DIR/scripts/board.sh" post)"
-assert_contains "合図先に、宣言していて起動中の b が入る" "$out" "  b"
-assert_contains "合図先に、宣言していて起動中の c が入る" "$out" "  c"
-if grep -qE '^  (d|e)$' <<<"$out"; then fail "起動していない d・宣言していない e は合図先に入らない" "$out"; else pass "起動していない d・宣言していない e は合図先に入らない"; fi
+assert_contains "合図先の候補に、宣言していて起動中の b が入る" "$out" "  b"
+assert_contains "合図先の候補に、宣言していて起動中の c が入る" "$out" "  c"
+if grep -qE '^  (d|e)$' <<<"$out"; then fail "起動していない d・宣言していない e は合図先の候補に入らない" "$out"; else pass "起動していない d・宣言していない e は合図先の候補に入らない"; fi
 
 # デスクトップ通知: 呼ばれ方を記録し、-p には通知 ID を返す notify-send の代役
 export NOTIFY_LOG="$SANDBOX/notify.log" NOTIFY_COUNTER="$SANDBOX/notify.counter" XDG_RUNTIME_DIR="$SANDBOX/run"
