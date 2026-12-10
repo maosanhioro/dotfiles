@@ -274,6 +274,7 @@ Codex / Copilot の CLI 本体と `~/.codex/config.toml` は撤去でも消し�
 | `~/.claude/settings.json` の `hooks` | `agents/claude/hooks.json` | **キー単位で置き換え**（他の設定は触らない） |
 | `~/.claude/settings.json` の `permissions` | `agents/claude/permissions.json` | **追記と削除のみ**（`allow` / `ask` / `deny` を足し、`remove`（旧い書き方）を allow と deny から消す。手で足したルールは残る） |
 | `~/.claude/settings.json` の `wheelScrollAccelerationEnabled` | （`scripts/install.sh` に直書き） | **常に false に上書き**（タッチパッドで一気に流れるのを止める。手で true にしても install で戻る） |
+| `~/.claude/settings.json` の `env.EDITOR` / `env.VISUAL` | `nvim/lite.sh`（`scripts/install.sh` に直書き） | **常に上書き**（Ctrl+G で開くエディタを文章用の軽い nvim にする。下の「Neovim」） |
 | Claude Code プラグイン（user スコープ） | `agents/claude/plugins.txt` | **未導入のものだけ導入**（`claude plugin install`。一覧から消しても自動では外さず、doctor が警告する） |
 
 ### スキル
@@ -480,7 +481,7 @@ dotfiles/
 ├── git/gitconfig        # + hooks/（全リポジトリ共通の pre-commit と、各リポジトリの hook への引き継ぎ）
 ├── tests/               # 振る舞いのテスト（bash のみ。使い捨ての HOME・tmux サーバーで動かす）
 ├── .github/workflows/ci.yml  # push・PR ごとに lint・テスト・install --dry-run
-├── nvim/                # LazyVim ベース
+├── nvim/                # LazyVim ベース + lite.lua / lite.sh（Claude Code の Ctrl-G 用の軽い設定）
 ├── xremap/              # Ubuntu Desktop のキーリマップ（config.yml + ユーザーユニット）
 ├── windows/autohotkey/  # Windows のキーリマップ（EmacsStyle.ahk + スタートアップ登録用 ps1）
 ├── .claude/             # このリポジトリ限定の Claude Code 設定（Claude の編集直後に scripts/lint.sh を呼ぶ hook）
@@ -553,10 +554,15 @@ shell のペインではコピーモードでペインの高さの半分を 1 �
 | `jj` / `kk` | インサートモードから ESC |
 | `-` | oil.nvim（ディレクトリ編集） |
 | `<leader>w` | 保存 |
+| `V` で行を選んで `I` / `A` | 選んだ全行の行頭 / 行末に一括で入力（`Esc` で全行に反映。矩形選択の `Ctrl-V` は Windows Terminal の貼り付けに取られるため） |
 | `Alt-h/j/k/l` | tmux ペインへ移動 |
 
 旧自前設定からのキー変更: リネームは `<leader>cr`（旧 `<leader>rn`）、フォーマットは `<leader>cf`、
 ファイル検索は `<leader>ff` / grep は `<leader>/`（snacks ピッカー）。
+
+Claude Code の `Ctrl-G`（入力欄をエディタで編集）では、文章用の軽い nvim（`nvim/lite.sh` → `nvim/lite.lua`）が開く。
+LazyVim を読まないので LSP・lint・補完・スペルチェックの警告は出ず、長い行は折り返す。`nvim/lua/config/keymaps.lua` で足したキー（`jj` / `kk`・`<leader>w`・上の `I` / `A`）は同じだが、LazyVim 標準のキーは無い。
+`j` / `k` は折り返した見た目の 1 行ずつ動く。
 
 言語サポートの追加は `:LazyExtras`。プラグイン更新は `:Lazy update` → `lazy-lock.json` をコミット。
 

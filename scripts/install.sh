@@ -427,7 +427,7 @@ if is_wsl; then
 fi
 
 ############################################
-# ~/.claude/settings.json の hooks と permissions と、ホイールの加速の無効化（他のキーは触らない）
+# ~/.claude/settings.json の hooks と permissions と、ホイールの加速の無効化と、Ctrl+G のエディタ（他のキーは触らない）
 ############################################
 # hooks は dotfiles を正とし、丸ごと置き換える（手で足した hook は消える。
 # 足したいときは agents/claude/hooks.json に書く）。
@@ -435,13 +435,14 @@ fi
 # permissions の allow / ask / deny は手で足したルールや「常に許可」で増えたルールを残したいので、
 # 丸ごと置き換えずに agents/claude/permissions.json の各ルールを足し、remove を allow と deny から消すだけにする。
 # wheelScrollAccelerationEnabled はタッチパッドで速く動かしたときに一気に流れるのを止めるため常に false にする。
+# env.EDITOR / VISUAL は Ctrl+G で開くエディタを文章用の軽い nvim（nvim/lite.sh）にするため常に上書きする。
 # remove は起動時に警告が出る旧い書き方（Edit(*) や、Edit で足りる Write のルール等）を各マシンから消すためのもの
 if ! command -v jq >/dev/null 2>&1; then
-  echo "jq が無いため Claude Code の hooks / permissions / ホイールの加速の設定をスキップ"
+  echo "jq が無いため Claude Code の hooks / permissions / ホイールの加速 / Ctrl+G のエディタの設定をスキップ"
 elif [ -f "$CLAUDE_SETTINGS" ] && ! jq empty "$CLAUDE_SETTINGS" 2>/dev/null; then
-  echo "~/.claude/settings.json が JSON として読めないため hooks / permissions / ホイールの加速の設定をスキップ"
+  echo "~/.claude/settings.json が JSON として読めないため hooks / permissions / ホイールの加速 / Ctrl+G のエディタの設定をスキップ"
 else
-  echo "~/.claude/settings.json の hooks と permissions を設定中..."
+  echo "~/.claude/settings.json の hooks と permissions と Ctrl+G のエディタを設定中..."
   claude_settings_tmp="$(mktemp)"
   { cat "$CLAUDE_SETTINGS" 2>/dev/null || echo '{}'; } |
     jq --arg repo "$REPO_DIR" \
@@ -451,7 +452,9 @@ else
        | .permissions.allow = ((.permissions.allow // []) - $perms[0].remove - $perms[0].allow) + $perms[0].allow
        | .permissions.ask = ((.permissions.ask // []) - $perms[0].ask) + $perms[0].ask
        | .permissions.deny = ((.permissions.deny // []) - $perms[0].remove - $perms[0].deny) + $perms[0].deny
-       | .wheelScrollAccelerationEnabled = false' \
+       | .wheelScrollAccelerationEnabled = false
+       | .env.EDITOR = ($repo + "/nvim/lite.sh")
+       | .env.VISUAL = ($repo + "/nvim/lite.sh")' \
       >"$claude_settings_tmp"
   run mkdir -p "$(dirname "$CLAUDE_SETTINGS")"
   run mv "$claude_settings_tmp" "$CLAUDE_SETTINGS"

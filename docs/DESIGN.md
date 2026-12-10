@@ -272,3 +272,16 @@
   （手で置いたスキルや Claude.ai から同期されたものが消える）。`claude-security` は版を固定できず、hook が全 Bash 呼び出しで動くため、
   全環境には入れずプロジェクトごとの候補に残した
 
+### Claude Code の Ctrl-G で開くエディタ（2026-12-10）
+
+- Ctrl-G では、LazyVim を読まない文章用の nvim（`nvim/lite.sh` → `nvim -u nvim/lite.lua`）を開く。
+  理由: LazyVim の markdown 用の追加機能（lint・LSP）とスペルチェックが、日本語のプロンプトに警告を並べるため。
+  キーは `config/keymaps.lua` を共有し、vim の操作だけにする。
+  採らなかった案: 入力中だけ Emacs 式のカーソル移動を足す（保存や選択は vim のままで、操作の体系が半端になる）。
+  Emacs 系や micro に替えて AHK のキーを再現する（依存とキー設定の保守が増える割に、端末では Ctrl-M などを再現しきれない）
+- 効かせる範囲は `~/.claude/settings.json` の `env.EDITOR` / `VISUAL`（install が上書き）にした。シェルの `EDITOR` は普段の nvim のまま。
+  採らなかった案: シェルの `EDITOR` を変える（git commit など他の用途まで軽くなる）
+- 採らなかった案: LazyVim の中で一時ファイルのときだけ機能を止める（Claude Code の一時ファイル名に依存し、版で変わると効かなくなる）。
+  `NVIM_APPNAME` で別の設定ディレクトリを持つ（リンクとプラグインの導入が二重になる）。nvim 全体を Emacs 式に寄せる（vim の操作体系とぶつかる）
+- 行頭への一括入力は、行選択（`V`）からの `I` / `A` を矩形選択の `I` / `A` に読み替えて行う。
+  矩形選択の `Ctrl-V` は Windows Terminal に貼り付けとして取られるため
