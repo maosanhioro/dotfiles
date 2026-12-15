@@ -285,3 +285,12 @@
   `NVIM_APPNAME` で別の設定ディレクトリを持つ（リンクとプラグインの導入が二重になる）。nvim 全体を Emacs 式に寄せる（vim の操作体系とぶつかる）
 - 行頭への一括入力は、行選択（`V`）からの `I` / `A` を矩形選択の `I` / `A` に読み替えて行う。
   矩形選択の `Ctrl-V` は Windows Terminal に貼り付けとして取られるため
+
+### WSL でブラウザを開く（BROWSER、2026-12-14）
+
+- WSL では `BROWSER` を `shell/open-url.sh` にする。`gcloud auth login` や `gh auth login` など、ブラウザで認証して戻るコマンドが
+  URL のコピーなしで済む。中身は `/mnt/c/Windows/System32/rundll32.exe url.dll,FileProtocolHandler` を絶対パスで呼ぶだけ（無ければ `xdg-open`）で、`tmux/pick.sh`（prefix + u）と共有する
+- 採らなかった案: wslu（`wslview`）を apt で入れる。2025 年にアーカイブされていて保守されない依存を足すことになり、
+  `pick.sh` で wslu を使わないと決めた方針とも割れる。`--no-sudo` や apt に無いときに install が止まる心配も増える
+- 採らなかった案: `explorer.exe` に URL を渡す（以前の `pick.sh` の方法）。短い URL は開けるが、`gcloud auth login` の長い認証 URL では
+  ブラウザではなくエクスプローラーが開いた（2026-12-15 に実機で確認）

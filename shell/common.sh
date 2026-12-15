@@ -31,6 +31,10 @@ alias cls='clear'
 # 環境別（WSL / Ubuntu Desktop）
 if grep -qi microsoft /proc/version 2>/dev/null; then
   alias open='explorer.exe .'
+  # ブラウザで認証して戻るコマンド（gcloud auth login など）が Windows の既定ブラウザを開けるようにする
+  if [ -x /mnt/c/Windows/System32/rundll32.exe ]; then
+    export BROWSER="$DOTFILES_DIR/shell/open-url.sh"
+  fi
 else
   alias open='xdg-open .'
 fi

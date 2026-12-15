@@ -35,18 +35,9 @@ esac
 
 command -v fzf >/dev/null 2>&1 || die "fzf がありません（./scripts/install.sh で導入されます）"
 
-# WSL は appendWindowsPath=false で explorer.exe が PATH に無いため絶対パスで呼ぶ。
-# wslu（wslview）は 2025 年にアーカイブされたので使わない
+# URL を開く処理は BROWSER と共有する（shell/open-url.sh）
 open_url() {
-  local url="$1"
-  if [ -x /mnt/c/Windows/explorer.exe ]; then
-    # explorer.exe は成功しても終了コード 1 を返すことがあるため結果を見ない
-    /mnt/c/Windows/explorer.exe "$url" >/dev/null 2>&1 || true
-    return 0
-  fi
-  command -v xdg-open >/dev/null 2>&1 || return 1
-  # ポップアップが閉じると子プロセスも終わるため、setsid で切り離す
-  setsid xdg-open "$url" >/dev/null 2>&1 </dev/null &
+  "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../shell/open-url.sh" "$1"
 }
 
 # URL モード。-J で端末の折り返しを繋いでから抜き出す（TUI が自前で改行した
@@ -75,7 +66,7 @@ if [ "$mode" = "url" ]; then
     tmux display-message "dev-pick: URL をコピーしました"
     exit 0
   fi
-  open_url "$url" || die "URL を開くコマンドがありません（xdg-open も explorer.exe も見つからない）"
+  open_url "$url" || die "URL を開けませんでした: $url"
   tmux display-message "dev-pick: 開きました ${url}"
   exit 0
 fi

@@ -470,6 +470,7 @@ dotfiles/
 │   ├── claude/skills/              # 全環境共通のスキル（公式から版を固定してコピー。README の「スキル」）
 │   ├── claude/keybindings.json     # Claude Code のキー割り当て（会話のスクロール）
 │   └── templates/       # dev init 用テンプレート
+├── shell/open-url.sh    # URL をブラウザで開く（WSL の BROWSER と prefix + u で共有）
 ├── shell/common.sh      # bash / zsh 共通のエイリアス・関数（二重管理を防ぐ）
 ├── zsh/zshrc            # メインシェル設定 + starship.toml（プロンプト）
 ├── bash/bashrc          # フォールバック用の薄い bash 設定
@@ -540,7 +541,7 @@ shell のペインではコピーモードでペインの高さの半分を 1 �
 | Claude Code で `Ctrl-o` → `{` / `}` | 前 / 次の自分の入力へ（Claude Code の閲覧モード。`/` で検索、`q` で戻る） |
 | prefix + `C` | dev の列（Claude Code と shell）をまとめて閉じる（確認あり） |
 | prefix + `y` | 画面の行を fzf で拾う（**試用中**。Enter で同じ列の shell ペインへ入力 / `Ctrl-Y` でコピーのみ / `Tab` で複数選択） |
-| prefix + `u` | 画面の URL を fzf で拾う（**試用中**。Enter でブラウザを開く / `Ctrl-Y` でコピーのみ。WSL は explorer.exe 経由） |
+| prefix + `u` | 画面の URL を fzf で拾う（**試用中**。Enter でブラウザを開く / `Ctrl-Y` でコピーのみ。WSL は rundll32.exe 経由（`shell/open-url.sh`）） |
 | prefix + `s` | セッション/ウィンドウツリー |
 | prefix + `r` | 設定再読み込み |
 | prefix + `X` / `Q` | セッション / サーバー終了（確認あり） |
@@ -584,6 +585,7 @@ Node/Python バージョンを常時表示し、失敗したコマンドは ❯ 
 ```bash
 ll / la / l      # eza ベースの ls（Nerd Font アイコン付き）
 open             # WSL: explorer.exe / Ubuntu: xdg-open
+# WSL では BROWSER=shell/open-url.sh（gcloud auth login などが Windows の既定ブラウザを開く）
 g / gst / gco / gcb / gl / gpl / gps / gpf / gaa / gcm   # git 短縮
 cproj            # git ルートへ cd
 ff / fcd         # fzf でファイルを開く / ディレクトリ移動
@@ -609,6 +611,9 @@ mkcd / extract / path
   「実行形式エラー」）: WSL interop が消えている。systemd が動く別のディストリが起動すると、
   全ディストリで消える（カーネル共有のため）。そのディストリで `./scripts/install.sh` を一度実行すると
   `/etc/binfmt.d/WSLInterop.conf` が置かれて再発しなくなる。その場しのぎは PowerShell で `wsl --shutdown`
+- **WSL で `gcloud auth login` などがブラウザを開かず URL を出すだけ**: シェルを開き直していない。
+  `shell/common.sh` が WSL では `BROWSER` を `shell/open-url.sh`（Windows の `rundll32.exe url.dll,FileProtocolHandler` で既定のブラウザに渡す）にする。
+  Claude Code の `!` で流すときは、Claude Code を起動したシェルに `BROWSER` が入っている必要がある（入れたあと起動し直す）
 - **列の見出しが「停止」のまま**: その列の上のペインで `claude --name <プロジェクト名>` を起動し直す
 - **検証コマンドが確認に回る・edit-check が動かない**: 宣言が未承認か、承認後に書き換えた。列の下の shell ペインで `dev trust` を実行して承認する
 - **ターンの終わりに毎回同じ指摘が出る**: 変更が続いている間は、変更のたびに 1 回出る。検証コマンドの宣言が
