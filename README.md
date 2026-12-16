@@ -126,8 +126,9 @@ A（母艦）が API を変える
 宣言を書いたり書き換えたりしたら、列の下の shell ペインなど普通の端末で `dev trust` を実行し、宣言の行を確かめて `y` で承認する。
 プロンプトの `!` では承認できない（端末が無く y/N に答えられない）。
 
-- 承認は宣言の行（行頭が `- verify:` のような形の行）の指紋で覚える（`~/.local/share/dev/trust/`）。本文の変更では無効にならない
-- 未承認・承認後に変わった宣言は無効で、セッション開始時に Claude Code へ知らせる（SessionStart `session-start`）
+- 承認は宣言の行（``- verify: `npm test` `` のように、値をバッククォートで囲んだ行。囲まないと宣言とみなされない）の指紋で覚える（`~/.local/share/dev/trust/`）。本文の変更では無効にならない
+- 未承認・承認後に変わった宣言は無効で、セッション開始時に Claude Code へ知らせる（SessionStart `session-start`）。
+  承認済みなら何も知らせないので、宣言があるのに開始時に何も言われなければ、その時点では承認済み（状態を表示するだけのコマンドは無い）
 - Claude Code からは承認できない。`dev trust` は端末で y/N を聞き、Claude Code の Bash ツールには端末が無いため、
   コマンドの書き方を変えても通らない（`CLAUDECODE` があるときも断る）。素直な `dev trust` と承認の記録への書き込みは
   `bash-guard` と deny でも止める。ただし、Claude が `tmux send-keys` で shell ペインに打ち込むなど、人の操作を装う
