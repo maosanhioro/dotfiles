@@ -451,6 +451,7 @@ Windows 側のコピーを直接直しても、次の install で上書きされ
 ```
 dotfiles/
 ├── bin/dev              # 唯一のユーザーコマンド（束と列・hook の状態表示・計測）
+├── docs/                # PROJECT.md（要件の正本）/ DESIGN.md（設計の判断・理由・採らなかった案）
 ├── scripts/
 │   ├── lib.sh           # リンク対応表とプロジェクトの探索・宣言の読み取り（各スクリプトで共有）
 │   ├── board.sh         # dev board（プロジェクト間の掲示板）
@@ -487,7 +488,9 @@ dotfiles/
 ├── xremap/              # Ubuntu Desktop のキーリマップ（config.yml + ユーザーユニット）
 ├── windows/autohotkey/  # Windows のキーリマップ（EmacsStyle.ahk + スタートアップ登録用 ps1）
 ├── .claude/             # このリポジトリ限定の Claude Code 設定（Claude の編集直後に scripts/lint.sh を呼ぶ hook）
+├── .gitattributes       # AutoHotkey のスクリプトを改行変換させない（Windows 側へそのままコピーするため）
 ├── .githooks/pre-commit # コミット時に秘密情報と scripts/lint.sh で検査（手での編集も拾う。install が有効化）
+├── .gitignore           # 一般的な除外に加え、dev init が置く AGENTS.md / CLAUDE.md を管理対象外にする
 └── .shellcheckrc        # shellcheck の除外設定（lint.sh / 手動実行で共通）
 ```
 
