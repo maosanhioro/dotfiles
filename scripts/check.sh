@@ -2,7 +2,7 @@
 # dev check: Claude Code の hooks から呼ぶ、LLM を使わない機械的な判定。
 #   bash-guard     PreToolUse(Bash)  戻せない git 操作を拒否・確認に回し、宣言された検証コマンドは確認なしで通す
 #   bash-done      PostToolUse(Bash) 宣言された検証コマンドが成功したら、その時点の差分を「検証済み」として記録する
-#   stop           Stop              未コミットの差分について、検証・テスト・ドキュメントの漏れを 1 回だけ指摘する
+#   stop           Stop              返事が英語なら日本語で書き直させ、未コミットの差分について、検証・テスト・ドキュメントの漏れを 1 回だけ指摘する
 #   edited         PostToolUse(Edit|Write) 宣言された編集直後の検査（format / lint）を走らせる
 #   reviewer-bash  Reviewer サブエージェントの PreToolUse(Bash)  読み取り系のコマンドだけを通す
 #   session-start  SessionStart      宣言が未承認・承認後に変更されていれば知らせる
@@ -237,18 +237,61 @@ changed_files() {
   git --no-optional-locks -C "$1" status --porcelain --untracked-files=all | cut -c4- | sed 's/.* -> //'
 }
 
-cmd_stop() {
-  local root signature state verify_cmds=() missing=() files sources tests source_changed test_changed issues=() rule glob doc
-  read_input
-  [ "$(field .stop_hook_active)" = "true" ] && exit 0
-  root="$(project_dir)"
-  git -C "$root" rev-parse --git-dir >/dev/null 2>&1 || exit 0
-  signature="$(diff_signature "$root")"
-  [ -n "$signature" ] || exit 0
-  state="$(state_dir_for "$root")"
-  # 同じ変更のまとまりには 1 回だけ指摘する（不要と判断して止めれば、そのまま先へ進める）
-  [ "$(cat "$state/last-blocked" 2>/dev/null || true)" != "$signature" ] || exit 0
+# 最後の返事の本文（Stop の入力の last_assistant_message。無ければ transcript の末尾から、このターンの最後の assistant の文）。
+# transcript は末尾 200 行だけ読み、利用者の発言（tool_result でない user 行）に当たったら前のターンなので打ち切る。
+# サブエージェントの行（isSidechain）と、利用者の発言でない差し込み（isMeta）は飛ばす。
+# transcript を読むのは last_assistant_message を渡さない古い版の Claude Code のため。読めなければ空を返し、言語の確認を飛ばす
+last_reply() {
+  local text transcript
+  text="$(field .last_assistant_message)"
+  if [ -z "$text" ]; then
+    transcript="$(field .transcript_path)"
+    [ -n "$transcript" ] && [ -f "$transcript" ] || return 0
+    text="$(tac "$transcript" | head -n 200 | jq -rs '
+      reduce .[] as $l ({done: false, text: ""};
+        if .done or ($l.isSidechain == true) or ($l.isMeta == true) then .
+        elif $l.type == "assistant" then
+          ([$l.message.content[]? | select(.type == "text") | .text] | join("\n")) as $t
+          | if $t != "" then {done: true, text: $t} else . end
+        elif $l.type == "user" and ([[$l.message.content] | flatten[] | select(type == "object" and .type == "tool_result")] | length) == 0 then
+          {done: true, text: ""}
+        else . end)
+      | .text' 2>/dev/null || true)"
+  fi
+  printf '%s' "$text"
+}
 
+# 返事が英語で書かれているか。コードブロック・インラインコード・URL・パスやファイル名の形・識別子（_ や数字を含む語、
+# 大文字だけの語、camelCase）を除き、英字が 60 字以上で、かなと漢字が英字の 1 割より少なければ英語とみなす
+# （日本語の文は、識別子が混ざってもかなか漢字を必ず含む。表に識別子を並べた日本語の返事を英語と取らないよう、識別子は数えない）。
+# python3 が無い・失敗したときは英語とみなさない（確認を飛ばし、毎回差し戻すことはしない）
+reply_is_english() {
+  python3 -I -c '
+import re, sys
+text = sys.stdin.read()
+text = re.sub(r"```.*?```", " ", text, flags=re.S)
+text = re.sub(r"`[^`\n]*`", " ", text)
+text = re.sub(r"https?://[!-~]+", " ", text)
+text = re.sub(r"[\w.~-]*[/.][\w./~-]+", " ", text, flags=re.A)
+text = re.sub(r"\b\w*[_\d]\w*\b|\b[A-Z]{2,}\b|\b[A-Za-z]*[a-z][A-Z]\w*\b", " ", text, flags=re.A)
+latin = len(re.findall(r"[A-Za-z]", text))
+japanese = len(re.findall(r"[\u3040-\u30ff\u4e00-\u9fff]", text))
+sys.exit(0 if latin >= 60 and japanese * 10 < latin else 1)
+'
+}
+
+# 未コミットの差分について、検証・テスト・ドキュメントの漏れを issues に足す。
+# 同じ変更のまとまりには 1 回だけ指摘する（不要と判断して止めれば、そのまま先へ進める）
+collect_diff_issues() {
+  local root signature state verify_cmds=() missing=() files sources tests source_changed test_changed rule glob doc
+  root="$(project_dir)"
+  git -C "$root" rev-parse --git-dir >/dev/null 2>&1 || return 0
+  signature="$(diff_signature "$root")"
+  [ -n "$signature" ] || return 0
+  state="$(state_dir_for "$root")"
+  [ "$(cat "$state/last-blocked" 2>/dev/null || true)" != "$signature" ] || return 0
+
+  local before="${#issues[@]}"
   files="$(changed_files "$root")"
   case "$(project_trust_state "$root")" in
     untrusted | changed)
@@ -280,10 +323,25 @@ cmd_stop() {
     fi
   done < <(project_decl "$root" docs | sed 's/`[[:space:]]*->[[:space:]]*`/ -> /')
 
+  if [ "${#issues[@]}" -gt "$before" ]; then
+    mkdir -p "$state"
+    echo "$signature" >"$state/last-blocked"
+  fi
+}
+
+cmd_stop() {
+  issues=()
+  read_input
+  [ "$(field .stop_hook_active)" = "true" ] && exit 0
+  # 返事の言語（既定は日本語。~/.zshrc.local の DEV_REPLY_LANG で変えられ、ja 以外なら確かめない）。
+  # 長い作業や英語の道具の出力のあとに英語へ流れることがあり、利用者が読めない。差分の指摘と同じ 1 回の差し戻しで伝える
+  if [ "${DEV_REPLY_LANG:-ja}" = "ja" ] && last_reply | reply_is_english; then
+    issues+=("返事の本文が英語だった。利用者とは日本語で話す決まり（~/.claude/CLAUDE.md）。同じ内容を日本語で書き直して送る（コード・コマンド・識別子はそのままでよい）")
+  fi
+  collect_diff_issues
+
   [ "${#issues[@]}" -gt 0 ] || exit 0
-  mkdir -p "$state"
-  echo "$signature" >"$state/last-blocked"
-  jq -n --arg r "$(printf '完了の定義（AGENTS.md）に照らした機械的な確認です。\n%s\n対応するか、不要と判断したら理由を一言述べてそのまま終えてください（同じ変更には再度指摘しません）。' "$(printf -- '- %s\n' "${issues[@]}")")" \
+  jq -n --arg r "$(printf '完了の定義（AGENTS.md）と返事の決まりに照らした機械的な確認です。\n%s\n対応するか、不要と判断したら理由を一言述べてそのまま終えてください（同じ変更には再度指摘しません）。' "$(printf -- '- %s\n' "${issues[@]}")")" \
     '{decision: "block", reason: $r}'
 }
 

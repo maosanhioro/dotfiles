@@ -195,6 +195,85 @@ echo 'x' >"$bare/main.py"
 assert_empty "検証コマンドを宣言していなければテスト・検証の指摘をしない" "$(run_check stop "$bare")"
 teardown_sandbox
 
+echo "stop: 返事の言語"
+setup_sandbox
+app="$(make_project app)"
+# 返事の本文を渡して stop を呼ぶ（差分の無いリポジトリなので、言語の確かめだけが働く）
+stop_with_reply() {
+  jq -n --arg cwd "${3:-$app}" --arg m "$1" --argjson a "${2:-false}" '{cwd: $cwd, stop_hook_active: $a, last_assistant_message: $m}' | "$CHECK" stop
+}
+stop_with_transcript() {
+  jq -n --arg cwd "$app" --arg t "$1" '{cwd: $cwd, stop_hook_active: false, transcript_path: $t}' | "$CHECK" stop
+}
+english="The deploy script finished without errors. I confirmed that all three services were replaced with the new version, and the earlier changes are back in the working copy."
+japanese="管理画面の配置は、エラーなく終わりました。3つとも新しい版に入れ替わったことを確かめました。"
+mixed="確認コマンドは2つとも通りました。\`npm run typecheck\` と \`npm test\` を、宣言どおりに実行しています。example-api-00019-abc で動いています。"
+code="次のコマンドで確かめてください。
+
+\`\`\`sh
+gcloud logging read 'resource.type=\"cloud_run_revision\"' --project=example-project --freshness=1h --limit=5 --format='value(timestamp,textPayload)'
+\`\`\`"
+table="| ファイル | 内容 |
+| --- | --- |
+| scripts/check.sh | last_reply, reply_is_english, cmd_stop |
+| tests/check_test.sh | stop_with_reply test cases |
+| README.md | Stop hook table |
+| tests/lib.sh | unset DEV_REPLY_LANG |
+結論: OK"
+out="$(stop_with_reply "$english")"
+assert_eq "英語の返事は差し戻す" "$(jq -r .decision <<<"$out")" block
+assert_contains "日本語で書き直すよう頼む" "$out" "日本語で書き直して"
+assert_empty "日本語の返事は何も言わない" "$(stop_with_reply "$japanese")"
+assert_empty "識別子やコマンドが混ざった日本語は何も言わない" "$(stop_with_reply "$mixed")"
+assert_empty "コードブロックの英字は数えない" "$(stop_with_reply "$code")"
+assert_empty "識別子を表に並べた日本語は何も言わない" "$(stop_with_reply "$table")"
+# 英字が 60 字を超えるよう、空白で区切った英単語を足す（日本語が誤って消えると英語と判定される形にする）
+words="lint format test build deploy review merge release rollback monitor staging"
+glued="scripts/check.shの判定を直して言語の確認を差分の確認とまとめました。tests/check_test.shにテストを足しました。v2で確かめました。対象: $words"
+assert_empty "空白を挟まずパスや数字付きの語が続く日本語は何も言わない" "$(stop_with_reply "$glued")"
+camel="| 項目 | 値 |
+| --- | --- |
+| hook | PreToolUse PostToolUse SessionStart SubagentStop |
+| 入力 | isSidechain transcriptPath permissionDecision lastMessage |
+すべて確認した"
+assert_empty "camelCase の識別子を並べた日本語は何も言わない" "$(stop_with_reply "$camel")"
+url="https://example.com/docs/hooksを参照してください入力の形と打ち切りの条件がまとまっています。対象: $words"
+assert_empty "URL のすぐ後ろの日本語は消さない" "$(stop_with_reply "$url")"
+assert_empty "短い英語（OK など）は言わない" "$(stop_with_reply "OK, done.")"
+assert_empty "書き直したあと（stop_hook_active）は言わない" "$(stop_with_reply "$english" true)"
+assert_empty "DEV_REPLY_LANG が ja 以外なら確かめない" "$(DEV_REPLY_LANG=any stop_with_reply "$english")"
+
+transcript="$SANDBOX/transcript.jsonl"
+jq -nc --arg t "$english" '{type: "assistant", message: {content: [{type: "text", text: $t}]}}' >"$transcript"
+jq -nc '{type: "assistant", message: {content: [{type: "tool_use", name: "Bash"}]}}' >>"$transcript"
+jq -nc '{type: "user", message: {content: [{type: "tool_result", content: "ok"}]}}' >>"$transcript"
+out="$(stop_with_transcript "$transcript")"
+assert_eq "入力に本文が無ければ transcript の最後の文を見る" "$(jq -r .decision <<<"$out")" block
+jq -nc --arg t "$english" '{type: "assistant", isSidechain: true, message: {content: [{type: "text", text: $t}]}}' >"$transcript"
+assert_empty "サブエージェントの文は数えない" "$(stop_with_transcript "$transcript")"
+jq -nc --arg t "$english" '{type: "assistant", message: {content: [{type: "text", text: $t}]}}' >"$transcript"
+jq -nc '{type: "user", message: {content: "次をお願い"}}' >>"$transcript"
+jq -nc '{type: "assistant", message: {content: [{type: "tool_use", name: "Bash"}]}}' >>"$transcript"
+assert_empty "前のターンの文は見ない" "$(stop_with_transcript "$transcript")"
+jq -nc --arg t "$english" '{type: "assistant", message: {content: [{type: "text", text: $t}]}}' >"$transcript"
+jq -nc --arg t "$japanese" '{type: "assistant", message: {content: [{type: "text", text: $t}]}}' >>"$transcript"
+assert_empty "同じターンの最後の文が日本語なら言わない" "$(stop_with_transcript "$transcript")"
+jq -nc --arg t "$english" '{type: "assistant", message: {content: [{type: "text", text: $t}]}}' >"$transcript"
+jq -nc '{type: "user", isMeta: true, message: {content: "<local-command-caveat>x</local-command-caveat>"}}' >>"$transcript"
+out="$(stop_with_transcript "$transcript")"
+assert_eq "isMeta の差し込みは利用者の発言と数えない" "$(jq -r .decision <<<"$out")" block
+jq -nc --arg t "$english" '{type: "assistant", message: {content: [{type: "text", text: $t}]}}' >"$transcript"
+printf '{"type": "assistant", "mess' >>"$transcript"
+assert_empty "壊れた行がある transcript では言わない" "$(stop_with_transcript "$transcript")"
+
+# 英語の返事と差分の漏れは 1 回の差し戻しにまとめる（書き直したあとは stop_hook_active で抜けるため）
+declare_rules "$app" x '- verify: `true`'
+mkdir -p "$app/src" && echo 'x' >"$app/src/main.py"
+out="$(stop_with_reply "$english")"
+assert_contains "英語と差分の漏れを同じ差し戻しで伝える（言語）" "$out" "日本語で書き直して"
+assert_contains "英語と差分の漏れを同じ差し戻しで伝える（検証）" "$out" '`true`'
+teardown_sandbox
+
 echo "edited"
 setup_sandbox
 app="$(make_project app)"

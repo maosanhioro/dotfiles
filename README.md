@@ -143,7 +143,7 @@ A（母艦）が API を変える
 | --- | --- | --- |
 | 編集した直後 | PostToolUse `edited` | `edit-check` の宣言（format / lint） |
 | 検証を実行した直後 | PostToolUse `bash-done` | 宣言どおりの検証コマンドが成功したら、その時点の差分を「検証済み」として記録 |
-| ターンの終わり | Stop `stop` | 未コミットの差分について ① 最後の変更以降に検証が成功していない ② ソースを変えたのにテストが変わっていない ③ 宣言したパスを変えたのにドキュメントが変わっていない |
+| ターンの終わり | Stop `stop` | 返事の本文が英語なら、日本語で書き直させる（コード・URL・パス・識別子を除いて英字が 60 字以上で、かなと漢字がその 1 割未満。`DEV_REPLY_LANG` が `ja` 以外なら確かめない）。未コミットの差分について ① 最後の変更以降に検証が成功していない ② ソースを変えたのにテストが変わっていない ③ 宣言したパスを変えたのにドキュメントが変わっていない |
 | 完了するとき | `reviewer` サブエージェント | テスト・受け入れ試験・ドキュメント・セキュリティのチェックリスト |
 | コミットの前 | 共通の pre-commit、Claude Code のコミットは `bash-guard` も | 秘密情報らしき文字列（`scripts/secret-scan.sh`） |
 
@@ -333,7 +333,7 @@ install がリンクのときだけ消す（`scripts/lib.sh` の `LEGACY_PATHS`�
 
 | ファイル | 用途 |
 | --- | --- |
-| `~/.zshrc.local` | gcloud SDK、仕事用の環境変数、追加 PATH など（zshrc 末尾で source）。`DEV_ROOTS`・`DEV_PROTECTED_BRANCHES`・`DEV_DENY_PROTECTED_PUSH` もここ |
+| `~/.zshrc.local` | gcloud SDK、仕事用の環境変数、追加 PATH など（zshrc 末尾で source）。`DEV_ROOTS`・`DEV_PROTECTED_BRANCHES`・`DEV_DENY_PROTECTED_PUSH`・`DEV_REPLY_LANG` もここ |
 | `~/.bashrc.local` | 同上の bash 版（bash に落ちたとき用） |
 | `~/.gitconfig.local` | user.name / user.email など |
 
