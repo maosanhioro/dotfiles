@@ -443,7 +443,7 @@ if ! command -v jq >/dev/null 2>&1; then
 elif [ -f "$CLAUDE_SETTINGS" ] && ! jq empty "$CLAUDE_SETTINGS" 2>/dev/null; then
   echo "~/.claude/settings.json が JSON として読めないため hooks / permissions / ホイールの加速 / Ctrl+G のエディタ / 返事の言語の設定をスキップ"
 else
-  echo "~/.claude/settings.json の hooks と permissions と Ctrl+G のエディタを設定中..."
+  echo "~/.claude/settings.json の hooks と permissions と Ctrl+G のエディタと返事の言語を設定中..."
   claude_settings_tmp="$(mktemp)"
   { cat "$CLAUDE_SETTINGS" 2>/dev/null || echo '{}'; } |
     jq --arg repo "$REPO_DIR" \
