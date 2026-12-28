@@ -237,30 +237,6 @@ changed_files() {
   git --no-optional-locks -C "$1" status --porcelain --untracked-files=all | cut -c4- | sed 's/.* -> //'
 }
 
-# 最後の返事の本文（Stop の入力の last_assistant_message。無ければ transcript の末尾から、このターンの最後の assistant の文）。
-# transcript は末尾 200 行だけ読み、利用者の発言（tool_result でない user 行）に当たったら前のターンなので打ち切る。
-# サブエージェントの行（isSidechain）と、利用者の発言でない差し込み（isMeta）は飛ばす。
-# transcript を読むのは last_assistant_message を渡さない古い版の Claude Code のため。読めなければ空を返し、言語の確認を飛ばす
-last_reply() {
-  local text transcript
-  text="$(field .last_assistant_message)"
-  if [ -z "$text" ]; then
-    transcript="$(field .transcript_path)"
-    [ -n "$transcript" ] && [ -f "$transcript" ] || return 0
-    text="$(tac "$transcript" | head -n 200 | jq -rs '
-      reduce .[] as $l ({done: false, text: ""};
-        if .done or ($l.isSidechain == true) or ($l.isMeta == true) then .
-        elif $l.type == "assistant" then
-          ([$l.message.content[]? | select(.type == "text") | .text] | join("\n")) as $t
-          | if $t != "" then {done: true, text: $t} else . end
-        elif $l.type == "user" and ([[$l.message.content] | flatten[] | select(type == "object" and .type == "tool_result")] | length) == 0 then
-          {done: true, text: ""}
-        else . end)
-      | .text' 2>/dev/null || true)"
-  fi
-  printf '%s' "$text"
-}
-
 # 返事が英語で書かれているか。コードブロック・インラインコード・URL・パスやファイル名の形・識別子（_ や数字を含む語、
 # 大文字だけの語、camelCase）を除き、英字が 60 字以上で、かなと漢字が英字の 1 割より少なければ英語とみなす
 # （日本語の文は、識別子が混ざってもかなか漢字を必ず含む。表に識別子を並べた日本語の返事を英語と取らないよう、識別子は数えない）。
@@ -335,7 +311,9 @@ cmd_stop() {
   [ "$(field .stop_hook_active)" = "true" ] && exit 0
   # 返事の言語（既定は日本語。~/.zshrc.local の DEV_REPLY_LANG で変えられ、ja 以外なら確かめない）。
   # 長い作業や英語の道具の出力のあとに英語へ流れることがあり、利用者が読めない。差分の指摘と同じ 1 回の差し戻しで伝える
-  if [ "${DEV_REPLY_LANG:-ja}" = "ja" ] && last_reply | reply_is_english; then
+  # 予防は ~/.claude/settings.json の language（install が設定）で、ここは漏れたときの網。
+  # 本文は Stop の入力の last_assistant_message（2.1.358 で確認）。来ない版では空になり、確認を飛ばす
+  if [ "${DEV_REPLY_LANG:-ja}" = "ja" ] && field .last_assistant_message | reply_is_english; then
     issues+=("返事の本文が英語だった。利用者とは日本語で話す決まり（~/.claude/CLAUDE.md）。同じ内容を日本語で書き直して送る（コード・コマンド・識別子はそのままでよい）")
   fi
   collect_diff_issues

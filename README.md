@@ -260,7 +260,7 @@ Codex / Copilot の CLI 本体と `~/.codex/config.toml` は撤去でも消し�
 | --- | --- | --- |
 | SessionStart | `dev board session-start`、`dev check session-start`（宣言の承認の確認） | bash, git, jq |
 | UserPromptSubmit / PostToolUse / Stop / Notification / StopFailure | `dev hook ...`（列の状態・通知・計測） | tmux, notify-send または powershell.exe |
-| PreToolUse(Bash) / PostToolUse / Stop | `dev check ...` と、プロジェクトが宣言した `edit-check` のコマンド | bash, git, jq, sha1sum |
+| PreToolUse(Bash) / PostToolUse / Stop | `dev check ...` と、プロジェクトが宣言した `edit-check` のコマンド | bash, git, jq, sha1sum, python3（Stop の返事の言語の判定。無ければその確認だけ飛ばす） |
 | git pre-commit（全リポジトリ） | `scripts/secret-scan.sh` と各リポジトリ自身の hook | bash, git, grep |
 
 外部ツールの自動インストールはしない。
@@ -280,6 +280,7 @@ Codex / Copilot の CLI 本体と `~/.codex/config.toml` は撤去でも消し�
 | `~/.claude/settings.json` の `hooks` | `agents/claude/hooks.json` | **キー単位で置き換え**（他の設定は触らない） |
 | `~/.claude/settings.json` の `permissions` | `agents/claude/permissions.json` | **追記と削除のみ**（`allow` / `ask` / `deny` を足し、`remove`（旧い書き方）を allow と deny から消す。手で足したルールは残る） |
 | `~/.claude/settings.json` の `wheelScrollAccelerationEnabled` | （`scripts/install.sh` に直書き） | **常に false に上書き**（タッチパッドで一気に流れるのを止める。手で true にしても install で戻る） |
+| `~/.claude/settings.json` の `language` | （`scripts/install.sh` に直書き） | **未設定のときだけ `日本語`**（返事を日本語にする予防。漏れたときは Stop hook が差し戻す。手で変えた値は残す） |
 | `~/.claude/settings.json` の `env.EDITOR` / `env.VISUAL` | `nvim/lite.sh`（`scripts/install.sh` に直書き） | **常に上書き**（Ctrl+G で開くエディタを文章用の軽い nvim にする。下の「Neovim」） |
 | Claude Code プラグイン（user スコープ） | `agents/claude/plugins.txt` | **未導入のものだけ導入**（`claude plugin install`。一覧から消しても自動では外さず、doctor が警告する） |
 
